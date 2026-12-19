@@ -1,2 +1,56 @@
-# atomic-swap-escrow
-A decentralized atomic swap escrow protocol enabling secure, trustless peer-to-peer cryptocurrency exchanges through smart contract-based settlement.
+# AtomicSwap
+
+A non-custodial, AirSwap-style atomic swap for any EVM chain.
+The maker signs an order off-chain and shares a link. The taker fills it in one transaction.
+The contract never holds funds. Both transfers happen, or neither does.
+
+> **Status: not audited.** Do not use with real funds until the tests pass in CI
+> and an independent audit is done.
+
+## Layout
+| Path | What |
+|---|---|
+| `contracts/AtomicSwap.sol` | The swap contract |
+| `test/AtomicSwap.t.sol` | Foundry test suite |
+| `script/Deploy.s.sol` | Deployment script |
+| `web/index.html` | Static page (create, share and fill orders; no server) |
+| `tools/sign-order.js` | Example order signer (ethers v6) |
+| `.github/workflows/ci.yml` | CI: builds, tests, checks the page script |
+
+## Quick start
+```bash
+curl -L https://foundry.paradigm.xyz | bash && foundryup
+git clone --depth 1 https://github.com/foundry-rs/forge-std lib/forge-std
+forge build
+forge test -vvv
+```
+
+## Rules
+- **Fee:** 1% of the stablecoin amount from each side, always in stablecoin (2% total).
+  - The stablecoin giver pays the amount plus 1%.
+  - The stablecoin receiver gets the amount minus 1%.
+  - The token side pays no fee. Fees round up. Per-side cap is 1% (`MAX_FEE_BPS = 100`).
+- **Stablecoin rule:** one side of every order must be a stablecoin from the list fixed at deployment (per chain).
+- **Orders are all-or-nothing.** No partial fills.
+- **Who can fill:** anyone with the link, or one wallet chosen by the maker. A locked wallet can also `reject` the order.
+- **Maker protections:** signed max fee, 3-day notice for fee increases, expiry, `cancel`.
+- **Taxed tokens:** swap reverts if a side would receive less than its signed minimum.
+- **Owner can:** change the fee (max 1% per side; increases take effect after 3 days), schedule a new
+  fee wallet (3 days), remove a stablecoin (never add), pause new swaps, rescue stray tokens.
+  **The owner cannot touch user funds.** Use a multisig as owner and fee wallet.
+
+## Deploy
+```bash
+export FEE_WALLET=0xYourMultisig
+export FEE_BPS=100
+export STABLECOINS=0xUSDC,0xUSDT     # this chain's stablecoins, fixed forever
+forge script script/Deploy.s.sol --rpc-url $RPC_URL --private-key $KEY --broadcast
+```
+Then put the printed address in `web/index.html` under `CHAINS[<chainId>].swap`
+and host `web/index.html` on any static host (GitHub Pages, Netlify, Vercel).
+Check the token addresses in `CHAINS` against a block explorer before launch.
+
+## Limits
+- Native coins (ETH, BNB) must be wrapped first. Rebasing tokens are not supported.
+- Scam tokens cannot be blocked by a contract. The page warns and asks users to confirm addresses.
+- The page uses ethers from a CDN and was only syntax-checked, not run in a browser, before this commit.

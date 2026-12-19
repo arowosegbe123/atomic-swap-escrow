@@ -1,0 +1,10 @@
+# Foundry
+out/
+cache/
+broadcast/
+lib/
+# Node / env / misc
+node_modules/
+.env
+*.log
+.DS_Store
