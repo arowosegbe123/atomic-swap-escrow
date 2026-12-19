@@ -48,6 +48,8 @@ button.on{background:var(--ac);color:#fff}
   <label>Swap contract on this network (set by the site, not editable)</label><input id="ca" placeholder="not configured for this network" readonly>
 </div>
 
+<div class="card" id="fc2" style="display:none"><b>Test coins</b><div class="h">Free tUSD and tAXN for this test network only. They have no value.</div><button class="g" id="fau">Get 10,000 tUSD and 10,000 tAXN</button></div>
+
 <div class="card" id="fl" style="display:none"><b>Swap offer</b><div id="det"></div><div id="fillbox"></div>
   <button id="fb">Approve &amp; swap</button><button class="g" id="fx" style="display:none">Reject this order</button><button class="g" id="fc">Close</button></div>
 
@@ -103,7 +105,8 @@ const CHAINS={
  137:{n:"Polygon",x:"https://polygonscan.com",swap:"",rpc:"",stable:["USDC","USDT"],t:{USDC:"0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359",USDT:"0xc2132D05D31c914a87C6611C10748AEb04B58e8F",WMATIC:"0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270",WETH:"0x7ceB23fD6bC0adD59E62ac25578270cFf1b9f619"}},
  42161:{n:"Arbitrum",x:"https://arbiscan.io",swap:"",rpc:"",stable:["USDC","USDT"],t:{USDC:"0xaf88d065e77c8cC2239327C5EDb3A432268e5831",USDT:"0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9",WETH:"0x82aF49447D8a07e3bd95BD0d56f35241523fBab1"}},
  8453:{n:"Base",x:"https://basescan.org",swap:"",rpc:"",stable:["USDC"],t:{USDC:"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",WETH:"0x4200000000000000000000000000000000000006"}},
- 10:{n:"Optimism",x:"https://optimistic.etherscan.io",swap:"",rpc:"",stable:["USDC","USDT"],t:{USDC:"0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85",USDT:"0x94b008aA00579c1307B0EF2c499aD98a8ce58e58",WETH:"0x4200000000000000000000000000000000000006"}}
+ 10:{n:"Optimism",x:"https://optimistic.etherscan.io",swap:"",rpc:"",stable:["USDC","USDT"],t:{USDC:"0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85",USDT:"0x94b008aA00579c1307B0EF2c499aD98a8ce58e58",WETH:"0x4200000000000000000000000000000000000006"}},
+ 97:{n:"BNB Testnet (test only)",x:"https://testnet.bscscan.com",swap:"0x75cc37b8deb9ddfcc88a635df12f063e48b13adb",rpc:"https://bsc-testnet-rpc.publicnode.com",stable:["tUSD"],t:{tUSD:"0x1efcbd823c8b75b1d319f876e753fe0c2c92a63b",tAXN:"0x9de8a1f71d7d470fa82befd993cb6d99694663d3"},faucet:["tUSD","tAXN"]},
 };
 
 // Public token lists (standard Token Lists format: { tokens:[{chainId,address,symbol,name,decimals}] }).
@@ -282,6 +285,7 @@ function onChain(id){
   const c=CHAINS[chainId];
   $("ca").value=(c&&c.swap)||"";
   listsP=null;$("ca").readOnly=!ALLOW_CUSTOM_CONTRACT;
+  $("fc2").style.display=(c&&c.faucet)?"block":"none";
   if(!(c&&c.swap)&&!ALLOW_CUSTOM_CONTRACT)say("This network isn't set up yet: no swap contract is configured for it.","wn");
   $("sl").innerHTML=c?c.stable.map(k=>`<option value="${c.t[k]}">${esc(k)}</option>`).join(""):"";
   ["tkTok","stTok"].forEach(i=>{$(i).value="";});["tkInfo","stInfo"].forEach(i=>{$(i).textContent=""});$("ct").style.display="none";if($("ctSave"))refreshSaveLink();
@@ -299,6 +303,19 @@ async function connect(){
   $("acct").textContent="Connected: "+short(me);
   return n;
 }
+$("fau").onclick=async()=>{
+  try{
+    await connect();const c=CHAINS[chainId];
+    if(!(c&&c.faucet))throw new Error("There is no test faucet on this network.");
+    for(const k of c.faucet){
+      say("Confirm the "+k+" faucet in your wallet…");
+      const t=new ethers.Contract(c.t[k],["function faucet()"],signer);
+      await (await t.faucet()).wait();
+    }
+    say("Done. You received 10,000 of each test token.","ok");
+    if($("tkTok").value)describe("tkTok","tkInfo","token");
+  }catch(e){say(friendly(e),"er")}
+};
 $("conn").onclick=async()=>{try{await connect();say("Connected","ok")}catch(e){say(e.message,"er")}};
 $("chainSel").onchange=async e=>{if(e.target.value==="other")return;try{await switchChain(e.target.value)}catch(err){say(err.shortMessage||err.message,"er");fillChainSel()}};
 
