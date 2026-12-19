@@ -61,16 +61,20 @@ contract AtomicSwapExtraTest is AtomicSwapTest {
     }
 
     // A second scheduled fee-wallet change replaces the first one and restarts the 3-day notice.
-    // Uses fixed times taken once from t0: the compiler may reuse block.timestamp between vm.warp calls.
+    // Times are read with vm.getBlockTimestamp(): the compiler may reuse block.timestamp between vm.warp calls.
     function test_secondFeeWalletChangeReplacesFirst() public {
-        uint256 t0 = block.timestamp;
+        uint256 t0 = vm.getBlockTimestamp();
         swap.setFeeRecipient(address(0xA1));
+        emit log_named_uint("first change applies at", swap.feeRecipientEffectiveAt());
         vm.warp(t0 + 2 days);
-        swap.setFeeRecipient(address(0xB2)); // the notice restarts here, so 0xB2 applies at t0 + 5 days
+        emit log_named_uint("time before second change", vm.getBlockTimestamp());
+        swap.setFeeRecipient(address(0xB2)); // the notice restarts here, so 0xB2 applies 3 days later
+        emit log_named_uint("second change applies at", swap.feeRecipientEffectiveAt());
         vm.warp(t0 + 4 days); // 4 days after the first change, but only 2 after the second
-        assertEq(swap.currentFeeRecipient(), feeWallet);
+        emit log_named_uint("time at first check", vm.getBlockTimestamp());
+        assertEq(swap.currentFeeRecipient(), feeWallet, "at 4 days it should still be the old wallet");
         vm.warp(t0 + 5 days);
-        assertEq(swap.currentFeeRecipient(), address(0xB2));
+        assertEq(swap.currentFeeRecipient(), address(0xB2), "at 5 days it should be the new wallet");
     }
 
     function test_feeWalletCannotBeZero() public {
