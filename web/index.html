@@ -376,10 +376,10 @@ async function notice(){
     const sell=mode==="sell";const capBps=($("hi").checked&&MAX_FEE_UI>bps)?MAX_FEE_UI:bps;const pct=Number(bps)/100,pctCap=Number(capBps)/100;
     $("pr").textContent="Price: 1 "+tt.s+" = "+(parseFloat($("stAmt").value)/parseFloat($("tkAmt").value)).toPrecision(6).replace(/\.?0+$/,"")+" "+st.s;
     const half=ceilF(sA,bps),halfW=ceilF(sA,capBps),fee=sell?0n:halfW; // fee = extra the maker must approve on top
-    const S=esc(st.s);
-    let html=`<b>Fee notice</b><br>The platform charges <b>${pct}%</b> to each side, always in stablecoin (${S}), so ${pct*2}% of the ${S} amount in total. The token side pays no fee.<br>`;
-    if(sell)html+=`You give ${esc(fmt(tA,tt.d))} ${esc(tt.s)} (no fee in tokens). The taker pays ${esc(fmt(sA,st.d))} ${S} <b>+ their ${pct}% (${esc(fmt(half,st.d))} ${S})</b>.<br><b>You receive ${esc(fmt(sA-half,st.d))} ${S}</b>: the agreed ${esc(fmt(sA,st.d))} minus your ${pct}% (${esc(fmt(half,st.d))}).`;
-    else html+=`You give ${esc(fmt(sA,st.d))} ${S} <b>+ your ${pct}% (${esc(fmt(half,st.d))} ${S})</b> = <b>${esc(fmt(sA+half,st.d))} ${S}</b> leaves your wallet.<br>The taker receives ${esc(fmt(sA-half,st.d))} ${S} (the agreed amount minus their ${pct}%). You receive the full ${esc(fmt(tA,tt.d))} ${esc(tt.s)}.`;
+    const SY=esc(st.s);
+    let html=`<b>Fee notice</b><br>The platform charges <b>${pct}%</b> to each side, always in stablecoin (${SY}), so ${pct*2}% of the ${SY} amount in total. The token side pays no fee.<br>`;
+    if(sell)html+=`You give ${esc(fmt(tA,tt.d))} ${esc(tt.s)} (no fee in tokens). The taker pays ${esc(fmt(sA,st.d))} ${SY} <b>+ their ${pct}% (${esc(fmt(half,st.d))} ${SY})</b>.<br><b>You receive ${esc(fmt(sA-half,st.d))} ${SY}</b>: the agreed ${esc(fmt(sA,st.d))} minus your ${pct}% (${esc(fmt(half,st.d))}).`;
+    else html+=`You give ${esc(fmt(sA,st.d))} ${SY} <b>+ your ${pct}% (${esc(fmt(half,st.d))} ${SY})</b> = <b>${esc(fmt(sA+half,st.d))} ${SY}</b> leaves your wallet.<br>The taker receives ${esc(fmt(sA-half,st.d))} ${SY} (the agreed amount minus their ${pct}%). You receive the full ${esc(fmt(tA,tt.d))} ${esc(tt.s)}.`;
     const recv=sell?st:tt;let minRecv=sell?sA-halfW:tA;
     if($("fot").checked){const pb=Math.round(parseFloat($("fotp").value||"0")*100);
       if(!(pb>=0&&pb<10000)){lastNotice={err:"Enter a transfer fee between 0 and 99%."};box.innerHTML="Enter a transfer fee between 0 and 99%.";box.style.display="block";return}
