@@ -41,7 +41,20 @@ h2{font-size:18px;line-height:1.3;font-weight:600;margin-bottom:12px}
 .pill.pri{background:var(--ac);border-color:transparent;color:var(--ac-tx);font-weight:600}
 .pill.pri:hover{filter:brightness(1.08)}
 .pill .dot{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px rgba(61,220,151,.18)}
-select#chainSel{appearance:none;-webkit-appearance:none;width:100%;min-height:42px;padding:0 38px 0 16px;border-radius:999px;font:500 14px var(--sans);background:var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238c95a8' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 14px center}
+select#chainSel{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;opacity:0;pointer-events:none}
+.netw{position:relative}
+.netbtn{display:flex;align-items:center;gap:10px;width:100%;margin:0;min-height:42px;padding:0 14px 0 8px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--tx);font:500 14px var(--sans);text-align:left}
+.netbtn:hover{border-color:var(--mut);filter:none}
+.netbtn .nn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.netbtn .chev{display:inline-flex;color:var(--mut);flex:none}
+.netbtn .lg{width:26px;height:26px}
+.netmenu{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:30;padding:6px;border-radius:16px;border:1px solid var(--line);background:var(--raised);box-shadow:0 12px 32px rgba(0,0,0,.35);display:flex;flex-direction:column;gap:2px;max-height:60vh;overflow:auto}
+.netmenu[hidden]{display:none}
+.netmenu button{display:flex;align-items:center;gap:10px;width:100%;margin:0;min-height:44px;padding:0 10px;border-radius:12px;border:0;background:transparent;color:var(--tx);font:500 14px var(--sans);text-align:left}
+.netmenu button:hover,.netmenu button[aria-selected="true"]{background:var(--surface);filter:none}
+.netmenu .ck{margin-left:auto;color:var(--ok);display:inline-flex}
+.nl{display:inline-flex;align-items:center;gap:8px;vertical-align:middle}
+.nl .lg{width:20px;height:20px;font-size:10px}
 .netw{order:5;flex:1 1 100%}
 button.ic{width:42px;padding:0}
 @media(min-width:760px){.netw{order:0;flex:0 0 240px}}
@@ -177,7 +190,7 @@ body.nosc #st{z-index:60;top:0;bottom:auto;border-top:0;border-bottom:1px solid 
 </style></head><body><main>
 <header class="hdr">
   <div class="brand"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 10h17M17 5l5 5-5 5"/><path d="M23 18H6M11 13l-5 5 5 5"/></svg><span>AtomicSwap</span></div>
-  <div class="netw"><select id="chainSel" aria-label="Network"></select></div>
+  <div class="netw"><select id="chainSel" aria-label="Network" tabindex="-1" aria-hidden="true"></select><button type="button" class="netbtn" id="netBtn" aria-haspopup="listbox" aria-expanded="false" aria-label="Choose network"></button><div class="netmenu" id="netMenu" role="listbox" aria-label="Networks" hidden></div></div>
   <button class="pill pri" id="conn" type="button">Connect wallet</button>
   <button class="pill" id="wal" type="button" style="display:none" aria-label="Connected wallet. Tap to copy the address."><span class="dot"></span><span id="walTxt"></span></button>
   <button class="pill ic" id="th" type="button" aria-label="Switch light or dark theme"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg></button>
@@ -472,9 +485,40 @@ async function loadLists(){
 
 
 // ───────── wallet / chain ─────────
+const netRank=id=>{const i=[1,56,137,42161,8453,10,97].indexOf(Number(id));return i<0?99:i};
+const netList=()=>Object.entries(CHAINS).sort((a,b)=>netRank(a[0])-netRank(b[0]));
+const CHAIN_SLUG={1:"ethereum",56:"smartchain",97:"smartchain",137:"polygon",42161:"arbitrum",8453:"base",10:"optimism"};
+function chainLogoEl(id){
+  const slug=CHAIN_SLUG[id],c=CHAINS[id];
+  const url=slug?"https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/"+slug+"/info/logo.png":"";
+  return logoEl(url,c?c.n:"?","0x"+((Number(id)*2654435761)%16777216).toString(16).padStart(6,"0"));
+}
+function netInto(el,id){
+  const c=CHAINS[id];el.textContent="";
+  const w=document.createElement("span");w.className="nl";
+  if(c)w.append(chainLogoEl(id));
+  w.append(document.createTextNode(c?c.n:"Not supported yet"));el.append(w);
+}
+function renderNet(){
+  const btn=$("netBtn"),menu=$("netMenu"),c=CHAINS[chainId];
+  btn.textContent="";
+  if(c)btn.append(chainLogoEl(chainId));
+  const nm=document.createElement("span");nm.className="nn";nm.textContent=c?c.n:(chainId?"Other network":"Select network");btn.append(nm);
+  const ch=document.createElement("span");ch.className="chev";ch.innerHTML='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';btn.append(ch);
+  menu.textContent="";
+  netList().forEach(([id,cc])=>{
+    const b=document.createElement("button");b.type="button";b.dataset.id=id;b.setAttribute("role","option");
+    const on=Number(id)===chainId;b.setAttribute("aria-selected",on?"true":"false");
+    b.append(chainLogoEl(id));const t=document.createElement("span");t.textContent=cc.n;b.append(t);
+    if(on){const k=document.createElement("span");k.className="ck";k.innerHTML='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg>';b.append(k)}
+    menu.append(b);
+  });
+}
+function closeNet(){$("netMenu").hidden=true;$("netBtn").setAttribute("aria-expanded","false")}
 function fillChainSel(){
-  $("chainSel").innerHTML=Object.entries(CHAINS).map(([id,c])=>`<option value="${id}">${esc(c.n)}</option>`).join("")+`<option value="other">Other network</option>`;
+  $("chainSel").innerHTML=netList().map(([id,c])=>`<option value="${id}">${esc(c.n)}</option>`).join("")+`<option value="other">Other network</option>`;
   $("chainSel").value=CHAINS[chainId]?String(chainId):"other";
+  renderNet();
 }
 async function switchChain(id){
   if(!window.ethereum)throw new Error("No wallet found. Open this page in a wallet browser.");
@@ -489,7 +533,7 @@ function onChain(id){
   $("wr").style.display=(c&&c.wrap&&c.swap)?"block":"none";if(c&&c.wrap)$("wrS").textContent=c.wrap.n+" ↔ "+c.wrap.s;
   if(!(c&&c.swap)&&!ALLOW_CUSTOM_CONTRACT)say("This network isn't set up yet: no swap contract is configured for it.","wn");
   ["tkTok","stTok"].forEach(i=>{$(i).value="";});["tkInfo","stInfo"].forEach(i=>{$(i).textContent="";delete $(i).dataset.ok});closeTM();
-  $("tNet").textContent=c?c.n:"Not supported yet";$("tFee").textContent="Shown in the next step";
+  netInto($("tNet"),chainId);$("tFee").textContent="Shown in the next step";
   if(c&&c.stable.length){$("stTok").value=c.t[c.stable[0]];describe("stTok","stInfo","stable",true)} // first accepted stablecoin is pre-selected
   setChip("token");setChip("stable");goStep(1);
   notice();
@@ -520,6 +564,10 @@ $("fau").onclick=async()=>{
   }catch(e){say(friendly(e),"er")}
 };
 $("conn").onclick=async()=>{try{await connect();say("Connected","ok");wrapBal()}catch(e){say(e.message,"er")}};
+$("netBtn").onclick=e=>{e.stopPropagation();const m=$("netMenu");const open=m.hidden;m.hidden=!open;$("netBtn").setAttribute("aria-expanded",open?"true":"false")};
+$("netMenu").onclick=e=>{const b=e.target.closest("button[data-id]");if(!b)return;closeNet();const sel=$("chainSel");if(sel.value===b.dataset.id)return;sel.value=b.dataset.id;sel.dispatchEvent(new Event("change"))};
+document.addEventListener("click",e=>{if(!e.target.closest(".netw"))closeNet()});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")closeNet()});
 $("chainSel").onchange=async e=>{if(e.target.value==="other")return;try{await switchChain(e.target.value)}catch(err){say(err.shortMessage||err.message,"er");fillChainSel()}};
 
 // ───────── tabs ─────────
@@ -793,8 +841,9 @@ function renderRecap(){
   const row=(k,v)=>`<div class="kv"><span>${k}</span><span>${v}</span></div>`;
   const secs=Math.round(parseFloat($("ex").value)*Number($("exu").value));
   $("recap").innerHTML=row("You give","<b>"+esc(fmt(give.a,give.t.d))+" "+esc(give.t.s)+"</b>")+row("You get","<b>"+esc(fmt(get.a,get.t.d))+" "+esc(get.t.s)+"</b> (before fees)")
-    +row("Rate",esc($("pr").textContent))+row("Network",esc(CHAINS[chainId]?CHAINS[chainId].n:"Unknown"))
+    +row("Rate",esc($("pr").textContent))+row("Network",'<span class="nlph" data-i="'+esc(chainId)+'"></span>')
     +row("Who can fill",locked?"Only <code>"+esc($("tk").value.trim())+"</code>":"Anyone with the link")+row("Expires",esc(new Date(Date.now()+secs*1000).toLocaleString()));
+  document.querySelectorAll("#recap .nlph").forEach(ph=>{const w=document.createElement("span");w.className="nl";w.append(chainLogoEl(ph.dataset.i),document.createTextNode(CHAINS[chainId]?CHAINS[chainId].n:"Unknown"));ph.replaceWith(w)});
 }
 $("rv").onclick=async()=>{
   try{
