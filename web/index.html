@@ -329,6 +329,7 @@ const CHAINS={
  42161:{n:"Arbitrum",x:"https://arbiscan.io",swap:"",rpc:"",wrap:{s:"WETH",n:"ETH",a:"0x82aF49447D8a07e3bd95BD0d56f35241523fBab1"},stable:["USDC","USDT"],t:{USDC:"0xaf88d065e77c8cC2239327C5EDb3A432268e5831",USDT:"0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9",WETH:"0x82aF49447D8a07e3bd95BD0d56f35241523fBab1"}},
  8453:{n:"Base",x:"https://basescan.org",swap:"",rpc:"",wrap:{s:"WETH",n:"ETH",a:"0x4200000000000000000000000000000000000006"},stable:["USDC"],t:{USDC:"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",WETH:"0x4200000000000000000000000000000000000006"}},
  10:{n:"Optimism",x:"https://optimistic.etherscan.io",swap:"",rpc:"",wrap:{s:"WETH",n:"ETH",a:"0x4200000000000000000000000000000000000006"},stable:["USDC","USDT"],t:{USDC:"0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85",USDT:"0x94b008aA00579c1307B0EF2c499aD98a8ce58e58",WETH:"0x4200000000000000000000000000000000000006"}},
+ 4663:{n:"Robinhood Chain",x:"https://robinhoodchain.blockscout.com",logo:"robinhood.png.jpg",swap:"0xa89c89134efc0dc264ed9383b851b7a513a4b1c5",rpc:"",add:{rpc:"https://rpc.mainnet.chain.robinhood.com",cur:{name:"Ether",symbol:"ETH",decimals:18}},stable:["USDC","USDG"],t:{USDC:"0x80e0e24718dbFcad49ECAA6F1e6C89A190586cA8",USDG:"0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168"}},
  97:{n:"BNB Testnet (test only)",x:"https://testnet.bscscan.com",swap:"0x75cc37b8deb9ddfcc88a635df12f063e48b13adb",rpc:"https://bsc-testnet-rpc.publicnode.com",wrap:{s:"WBNB",n:"tBNB",a:"0xae13d989daC2f0dEbFf460aC112a837C89BAa7cd"},stable:["tUSD"],t:{tUSD:"0x1efcbd823c8b75b1d319f876e753fe0c2c92a63b",tAXN:"0x9de8a1f71d7d470fa82befd993cb6d99694663d3"},faucet:["tUSD","tAXN"]},
 };
 
@@ -490,7 +491,7 @@ const netList=()=>Object.entries(CHAINS).sort((a,b)=>netRank(a[0])-netRank(b[0])
 const CHAIN_SLUG={1:"ethereum",56:"smartchain",97:"smartchain",137:"polygon",42161:"arbitrum",8453:"base",10:"optimism"};
 function chainLogoEl(id){
   const slug=CHAIN_SLUG[id],c=CHAINS[id];
-  const url=slug?"https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/"+slug+"/info/logo.png":"";
+  const url=(c&&c.logo)?c.logo:(slug?"https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/"+slug+"/info/logo.png":"");
   return logoEl(url,c?c.n:"?","0x"+((Number(id)*2654435761)%16777216).toString(16).padStart(6,"0"));
 }
 function netInto(el,id){
@@ -522,7 +523,12 @@ function fillChainSel(){
 }
 async function switchChain(id){
   if(!window.ethereum)throw new Error("No wallet found. Open this page in a wallet browser.");
-  await window.ethereum.request({method:"wallet_switchEthereumChain",params:[{chainId:"0x"+Number(id).toString(16)}]});
+  const hex="0x"+Number(id).toString(16),c=CHAINS[id];
+  try{await window.ethereum.request({method:"wallet_switchEthereumChain",params:[{chainId:hex}]})}
+  catch(e){
+    if(!(c&&c.add)||!(e&&(e.code===4902||e.code===-32603||/unrecognized|not added|add/i.test(String(e.message||"")))))throw e;
+    await window.ethereum.request({method:"wallet_addEthereumChain",params:[{chainId:hex,chainName:c.n,rpcUrls:[c.add.rpc],nativeCurrency:c.add.cur,blockExplorerUrls:[c.x]}]});
+  }
 }
 function onChain(id){
   chainId=Number(id);rp=null;fillChainSel();
