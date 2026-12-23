@@ -533,6 +533,7 @@ async function switchChain(id){
 function onChain(id){
   chainId=Number(id);rp=null;fillChainSel();
   const c=CHAINS[chainId];
+  if(/isn't set up yet/.test($("st").textContent))say("");
   $("ca").value=(c&&c.swap)||"";
   listsP=null;listsReady=false;$("ca").readOnly=!ALLOW_CUSTOM_CONTRACT;
   $("fc2").style.display=(c&&c.faucet)?"block":"none";
