@@ -88,9 +88,9 @@ p.s{color:var(--mut);font-size:15px;margin:8px 0 0;max-width:62ch}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:20px;margin-bottom:16px}
 label{display:block;font-size:13.5px;font-weight:500;color:var(--mut);margin:16px 0 6px}
 label.chk{display:flex;gap:10px;align-items:flex-start;font-size:14.5px;font-weight:400;color:var(--tx);margin:14px 0 0;line-height:1.5}
-input,select{width:100%;min-height:46px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--raised);color:var(--tx);font:inherit;font-size:16px}
+input,select,textarea{width:100%;min-height:46px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--raised);color:var(--tx);font:inherit;font-size:16px}
 input::placeholder{color:var(--mut);opacity:.7}
-input:focus-visible,select:focus-visible,button:focus-visible,summary:focus-visible,a:focus-visible,.trow:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible,summary:focus-visible,a:focus-visible,.trow:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 input[type=checkbox]{width:18px;height:18px;min-height:0;margin:3px 0 0;padding:0;accent-color:var(--ac);flex:none}
 input[readonly]{color:var(--mut);font:13px var(--mono)}
 .row{display:flex;gap:8px}.row>*{flex:1;min-width:0}
@@ -187,6 +187,12 @@ input.amt:focus-visible{outline-offset:4px;border-radius:8px}
 body.nosc #st{z-index:60;top:0;bottom:auto;border-top:0;border-bottom:1px solid var(--line);box-shadow:0 10px 28px rgba(0,0,0,.3);padding-top:calc(12px + env(safe-area-inset-top,0px));padding-bottom:12px}
 #st.ok{color:var(--ok)}#st.er{color:var(--er)}#st.wn{color:var(--wn)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+#fbk{margin-top:20px}
+#fbk .h{margin-top:6px}
+textarea{min-height:110px;resize:vertical}
+#fbk label{margin-top:12px}
+#fbk .fbok{color:var(--ok)}#fbk .fbbad{color:var(--er)}
+body.nofb .fbgo{display:none}
 </style></head><body><main>
 <header class="hdr">
   <div class="brand"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 10h17M17 5l5 5-5 5"/><path d="M23 18H6M11 13l-5 5 5 5"/></svg><span>AtomicSwap</span></div>
@@ -286,6 +292,7 @@ body.nosc #st{z-index:60;top:0;bottom:auto;border-top:0;border-bottom:1px solid 
     <div id="out" style="display:none;text-align:left"><label>Share this link</label><input id="lnk" readonly>
       <div class="sharerow"><button class="g" id="cp" type="button">Copy link</button><button class="g" id="sh" type="button">Share…</button><a class="btnl" id="wa" target="_blank" rel="noopener noreferrer">WhatsApp</a><a class="btnl" id="tg" target="_blank" rel="noopener noreferrer">Telegram</a></div></div>
     <div class="row" style="margin-top:14px"><button class="g" id="again" type="button">Create another order</button><button class="g" id="toMine" type="button">View my orders</button></div>
+    <button class="g fbgo" type="button">Tell us how it went</button>
   </div>
 </section>
 
@@ -317,6 +324,21 @@ body.nosc #st{z-index:60;top:0;bottom:auto;border-top:0;border-bottom:1px solid 
 </div>
 <div id="st"></div>
 
+<section id="fbk" class="narrow" hidden>
+  <div class="card">
+    <h2 style="margin-bottom:6px">Do you have any feedback about AtomicSwap?</h2>
+    <p class="s" style="margin:0">Tell us what worked, what confused you, or what you would like to see next. Please never write a seed phrase or private key here. We will never ask for one.</p>
+    <form id="fbForm" novalidate>
+      <label for="fbMsg">Your feedback</label>
+      <textarea id="fbMsg" maxlength="2000" placeholder="What worked, what was confusing, what should we add?"></textarea>
+      <label for="fbMail">Your email <span style="color:var(--mut);font-weight:500">(optional, only if you want a reply)</span></label>
+      <input id="fbMail" type="email" autocomplete="email" maxlength="120" placeholder="you@example.com">
+      <input type="checkbox" id="fbBot" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;opacity:0">
+      <button id="fbSend" type="submit">Send feedback</button>
+      <div class="h" id="fbRes" role="status"></div>
+    </form>
+  </div>
+</section>
 <script>
 // ───────── CONFIG ─────────
 // For each chain: your deployed contract (swap), the stablecoins you passed to the constructor (stable),
@@ -341,6 +363,10 @@ const TOKEN_LISTS=["https://tokens.uniswap.org","https://tokens.pancakeswap.fina
 // SECURITY: the page only talks to the swap contract set in CHAINS[...].swap. A link can never choose the contract.
 // Leave false in production. Set true only when testing with a contract that isn't in CHAINS yet.
 const ALLOW_CUSTOM_CONTRACT=false;
+// Feedback form. It sends messages to the site owner's inbox through Web3Forms (web3forms.com).
+// Paste the access key you receive by email here. The key is public by design and does not reveal the email address.
+// While it is empty, the feedback section is hidden.
+const FEEDBACK_KEY="76e379ef-cda3-4924-a106-4df8e48f7688";
 const MAX_FEE_UI=100n; // matches MAX_FEE_BPS in the contract (1% per side)
 const ceilF=(a,b)=>(a*BigInt(b)+9999n)/10000n; // fee rounds up, same as the contract
 
@@ -349,6 +375,29 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const LS={get(k,d){try{const v=JSON.parse(localStorage.getItem(k));return v==null?d:v}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 const say=(m,c="")=>{$("st").className=c;$("st").textContent=m};
+(function initFeedback(){
+  if(!/^[0-9a-fA-F-]{20,64}$/.test(FEEDBACK_KEY||"")){document.body.classList.add("nofb");return}
+  $("fbk").hidden=false;
+  document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest(".fbgo");if(b)$("fbk").scrollIntoView({behavior:"smooth",block:"center"})});
+  const res=(t,c)=>{const r=$("fbRes");r.textContent=t;r.className="h "+(c||"")};
+  $("fbForm").addEventListener("submit",async e=>{
+    e.preventDefault();
+    const msg=$("fbMsg").value.trim(),mail=$("fbMail").value.trim();
+    if($("fbBot").checked){res("Thank you. Your feedback was sent.","fbok");return}
+    if(msg.length<5){res("Please write a few words of feedback first.","fbbad");return}
+    if(mail&&!/^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/.test(mail)){res("That email address does not look right. Fix it or leave it empty.","fbbad");return}
+    const btn=$("fbSend");btn.disabled=true;res("Sending…","");
+    try{
+      const net=(typeof chainId!=="undefined"&&CHAINS[chainId])?CHAINS[chainId].n:"unknown";
+      const r=await fetch("https://api.web3forms.com/submit",{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},
+        body:JSON.stringify({access_key:FEEDBACK_KEY,subject:"AtomicSwap feedback",from_name:"AtomicSwap site",message:msg+"\n\nNetwork selected: "+net,...(mail?{email:mail}:{})})});
+      const j=await r.json().catch(()=>({}));
+      if(r.ok&&j.success){$("fbMsg").value="";$("fbMail").value="";res("Thank you. Your feedback was sent.","fbok")}
+      else res("Sorry, we could not send that. Please try again later.","fbbad");
+    }catch{res("Sorry, we could not send that. Check your connection and try again.","fbbad")}
+    btn.disabled=false;
+  });
+})();
 const ZERO=ethers.ZeroAddress;
 const ERC20=["function decimals() view returns(uint8)","function symbol() view returns(string)","function allowance(address,address) view returns(uint256)","function approve(address,uint256) returns(bool)","function balanceOf(address) view returns(uint256)"];
 const OT="(uint256 nonce,uint256 expiry,address maker,address makerToken,uint256 makerAmount,address taker,address takerToken,uint256 takerAmount,uint256 maxFeeBps,uint256 minReceive)";
@@ -730,7 +779,7 @@ async function openFill(p){
     const mine=!!(filler&&me&&filler.toLowerCase()===me.toLowerCase());
     if(!valid&&ost[0]>0n){
       $("det").innerHTML+=mine
-        ?`<div class="ok" style="margin-top:10px"><b>✓ Swap complete.</b> You filled this order and the tokens have been exchanged. There is nothing more to do.</div>`
+        ?`<div class="ok" style="margin-top:10px"><b>✓ Swap complete.</b> You filled this order and the tokens have been exchanged. There is nothing more to do.<br><button class="g fbgo" type="button" style="margin-top:10px">Tell us how it went</button></div>`
         :(filler?`<div class="wn" style="margin-top:10px"><b>This order has already been filled</b> by <code>${esc(filler)}</code>. If that is your wallet, the swap is complete. Connect it to see this confirmed.</div>`
                 :`<div class="wn" style="margin-top:10px"><b>This order has already been filled</b>, so it is closed.</div>`);
       $("fb").style.display="none";return}
