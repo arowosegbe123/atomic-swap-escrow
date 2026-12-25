@@ -1,4 +1,4 @@
-# AtomicSwap
+# OneMintuesDex
 
 A non-custodial, AirSwap-style atomic swap for any EVM chain.
 The maker signs an order off-chain and shares a link. The taker fills it in one transaction.
@@ -49,6 +49,16 @@ forge script script/Deploy.s.sol --rpc-url $RPC_URL --private-key $KEY --broadca
 Then put the printed address in `web/index.html` under `CHAINS[<chainId>].swap`
 and host `web/index.html` on any static host (GitHub Pages, Netlify, Vercel).
 Check the token addresses in `CHAINS` against a block explorer before launch.
+
+## Testnet first
+```bash
+# 1. create two free test tokens (tUSD stablecoin + tAXN) on the testnet
+forge script script/DeployTestTokens.s.sol --rpc-url $RPC_URL --private-key $KEY --broadcast
+# 2. deploy AtomicSwap with the tUSD address as the only stablecoin
+export STABLECOINS=<tUSD address>; export FEE_WALLET=<test wallet>; export FEE_BPS=100
+forge script script/Deploy.s.sol --rpc-url $RPC_URL --private-key $KEY --broadcast
+```
+Anyone can call `faucet()` on a test token to get 10,000 coins. Testnet only.
 
 ## Limits
 - Native coins (ETH, BNB) must be wrapped first. Rebasing tokens are not supported.
