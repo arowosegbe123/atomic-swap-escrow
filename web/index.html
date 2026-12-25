@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>OneMintuesDex</title>
+<title>OneMinutesDex</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.4/ethers.umd.min.js"></script>
 <meta name="theme-color" content="#0a0d14">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -195,7 +195,7 @@ textarea{min-height:110px;resize:vertical}
 body.nofb .fbgo{display:none}
 </style></head><body><main>
 <header class="hdr">
-  <div class="brand"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 10h17M17 5l5 5-5 5"/><path d="M23 18H6M11 13l-5 5 5 5"/></svg><span>OneMintuesDex</span></div>
+  <div class="brand"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 10h17M17 5l5 5-5 5"/><path d="M23 18H6M11 13l-5 5 5 5"/></svg><span>OneMinutesDex</span></div>
   <div class="netw"><select id="chainSel" aria-label="Network" tabindex="-1" aria-hidden="true"></select><button type="button" class="netbtn" id="netBtn" aria-haspopup="listbox" aria-expanded="false" aria-label="Choose network"></button><div class="netmenu" id="netMenu" role="listbox" aria-label="Networks" hidden></div></div>
   <button class="pill pri" id="conn" type="button">Connect wallet</button>
   <button class="pill" id="wal" type="button" style="display:none" aria-label="Connected wallet. Tap to copy the address."><span class="dot"></span><span id="walTxt"></span></button>
@@ -326,7 +326,7 @@ body.nofb .fbgo{display:none}
 
 <section id="fbk" class="narrow" hidden>
   <div class="card">
-    <h2 style="margin-bottom:6px">Do you have any feedback about OneMintuesDex?</h2>
+    <h2 style="margin-bottom:6px">Do you have any feedback about OneMinutesDex?</h2>
     <p class="s" style="margin:0">Tell us what worked, what confused you, or what you would like to see next. Please never write a seed phrase or private key here. We will never ask for one.</p>
     <form id="fbForm" novalidate>
       <label for="fbMsg">Your feedback</label>
@@ -390,7 +390,7 @@ const say=(m,c="")=>{$("st").className=c;$("st").textContent=m};
     try{
       const net=(typeof chainId!=="undefined"&&CHAINS[chainId])?CHAINS[chainId].n:"unknown";
       const r=await fetch("https://api.web3forms.com/submit",{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},
-        body:JSON.stringify({access_key:FEEDBACK_KEY,subject:"OneMintuesDex feedback",from_name:"OneMintuesDex site",message:msg+"\n\nNetwork selected: "+net,...(mail?{email:mail}:{})})});
+        body:JSON.stringify({access_key:FEEDBACK_KEY,subject:"OneMinutesDex feedback",from_name:"OneMinutesDex site",message:msg+"\n\nNetwork selected: "+net,...(mail?{email:mail}:{})})});
       const j=await r.json().catch(()=>({}));
       if(r.ok&&j.success){$("fbMsg").value="";$("fbMail").value="";res("Thank you. Your feedback was sent.","fbok")}
       else res("Sorry, we could not send that. Please try again later.","fbbad");
@@ -1040,7 +1040,7 @@ function setShare(link){
   $("tg").href="https://t.me/share/url?url="+encodeURIComponent(link)+"&text="+encodeURIComponent("Swap order for you");
   $("sh").style.display=navigator.share?"":"none";
 }
-$("sh").onclick=async()=>{try{await navigator.share({title:"OneMintuesDex order",text:"Swap order for you:",url:$("lnk").value})}catch{}};
+$("sh").onclick=async()=>{try{await navigator.share({title:"OneMinutesDex order",text:"Swap order for you:",url:$("lnk").value})}catch{}};
 $("st").onclick=()=>{$("st").textContent="";$("st").className=""};
 $("st").title="Tap to dismiss";
 

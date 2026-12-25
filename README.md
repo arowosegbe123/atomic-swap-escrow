@@ -1,4 +1,4 @@
-# OneMintuesDex
+# OneMinutesDex
 
 A non-custodial, AirSwap-style atomic swap for any EVM chain.
 The maker signs an order off-chain and shares a link. The taker fills it in one transaction.
