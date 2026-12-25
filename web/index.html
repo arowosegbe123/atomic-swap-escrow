@@ -473,7 +473,8 @@ const ctKey=()=>"ct:"+chainId;
 const getSaved=()=>{const v=LS.get(ctKey(),[]);return Array.isArray(v)?v.filter(x=>x&&ethers.isAddress(x.a)).map(x=>({a:ethers.getAddress(x.a),s:String(x.s||"?").slice(0,20),n:String(x.n||"").slice(0,40)})):[]};
 const isSaved=a=>getSaved().some(x=>x.a.toLowerCase()===a.toLowerCase());
 function putSaved(l){LS.set(ctKey(),l.slice(0,100))}
-function logoFor(a){const e=tmap.get(a.toLowerCase());return e?e.l:""}
+const LOGO_BASE="https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/ethereum/assets/",STABLE_LOGO={USDC:LOGO_BASE+"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48/logo.png",USDT:LOGO_BASE+"0xdAC17F958D2ee523a2206206994597C13D831ec7/logo.png"};
+function logoFor(a){const c=CHAINS[chainId],k=c&&Object.keys(c.t).find(k=>c.t[k].toLowerCase()===a.toLowerCase());if(k&&STABLE_LOGO[k])return STABLE_LOGO[k];const e=tmap.get(a.toLowerCase());return e?e.l:""}
 async function tokName(a){try{return String(await new ethers.Contract(a,["function name() view returns(string)"],reader()).name()).slice(0,40)}catch{return""}}
 function removeImport(a){
   putSaved(getSaved().filter(x=>x.a.toLowerCase()!==a.toLowerCase()));
