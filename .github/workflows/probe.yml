@@ -10,14 +10,11 @@ jobs:
     steps:
       - run: |
           set +e
-          B=https://pro-api.coinmarketcap.com/public-api; A=0x514910771af9ca656af840dff83e8264ecf986ca
-          q(){ for t in 1 2 3 4 5 6 7 8; do c=$(curl -s -o o.json -D h.txt -w '%{http_code}' -H 'Origin: https://oneminutesdex.com' "$B$1"); [ "$c" = 429 ] || break; w=$(grep -i '^retry-after' h.txt | tr -dc 0-9); sleep $(( ${w:-6} + t )); done; echo "Q $1 -> $c try=$t size=$(wc -c < o.json)"; }
-          q "/v2/cryptocurrency/info?address=0x514910771AF9Ca656af840dff83E8264EcF986CA"; head -c 300 o.json; echo
-          q "/v2/cryptocurrency/info?address=$A"; head -c 300 o.json; echo
-          q "/v2/cryptocurrency/info?symbol=LINK"; jq -c '.data|to_entries[]|.value[]?|{id,name,symbol,cs:[.contract_address[]?|{a:.contract_address,p:.platform.name}]}' o.json | head -c 1500; echo
-          q "/v1/cryptocurrency/map?symbol=LINK"; jq -c '.data' o.json | head -c 900; echo
-          q "/v1/dex/token?platform=ethereum&address=$A"; head -c 900 o.json; echo
-          q "/v1/dex/search?keyword=$A"; head -c 700 o.json; echo
-          q "/v1/dex/platform/list"; head -c 200 o.json; echo; grep -oiE '.{120}robinhood.{120}' o.json | head -2
-          q "/v1/cryptocurrency/map?limit=5000"; jq -c '[.data[]|select(.platform!=null)]|{n:length,by:(group_by(.platform.name)|map({(.[0].platform.name):length})|add)}' o.json | head -c 1200; echo
+          B=https://pro-api.coinmarketcap.com/public-api
+          q(){ for t in 1 2 3 4 5 6 7 8; do c=$(curl -s -o o.json -D h.txt -w '%{http_code}' -H 'Origin: https://oneminutesdex.com' "$B/v2/cryptocurrency/info?address=$2"); [ "$c" = 429 ] || break; w=$(grep -i '^retry-after' h.txt | tr -dc 0-9); sleep $(( ${w:-6} + t )); done; echo "Q $1 -> $c size=$(wc -c < o.json) $(grep -i '^access-control-allow-origin' h.txt | tr -d '\r')"; jq -c '.data|to_entries[]?|.value|{t:type,id,name,symbol,status,is_hidden,category,notice,cs:[.contract_address[]?|{a:.contract_address,p:.platform.name}][0:9]}' o.json 2>/dev/null | head -c 1000; [ "$c" = 200 ] || head -c 250 o.json; echo; }
+          q unknown 0x00000000000000000000000000000000000000aa
+          q rh-usdg 0x5fc5360d0400a0fd4f2af552add042d716f1d168
+          q rh-usdc 0x80e0e24718dbfcad49ecaa6f1e6c89a190586ca8
+          q cake 0x0e09fabb73bd3ade0a17ecc321fd13a19e81ce82
+          q polygon-link 0x53e0bca35ec356bd5dddfebbd1fc0fd03fabad39
           true
