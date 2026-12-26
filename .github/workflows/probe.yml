@@ -1,0 +1,19 @@
+name: Token list probe (temporary)
+on:
+  push:
+    branches: [token-probe]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          curl -s "https://api.coingecko.com/api/v3/asset_platforms" > ap.json || true
+          echo "PLATFORMS"; jq -r '.[]? | select(.chain_identifier as $c | [1,56,137,42161,8453,10,4663] | index($c)) | "\(.chain_identifier) \(.id)"' ap.json || head -c 300 ap.json
+          for p in ethereum uniswap binance-smart-chain polygon-pos arbitrum-one base optimistic-ethereum robinhood robinhood-chain; do
+            c=$(curl -s -o o.json -D h.txt -w '%{http_code} %{size_download}' -H 'Origin: https://oneminutesdex.com' "https://tokens.coingecko.com/$p/all.json")
+            echo "LIST $p $c cors=$(grep -i '^access-control-allow-origin' h.txt | tr -d '\r' | cut -d' ' -f2) cache=$(grep -i '^cache-control' h.txt | tr -d '\r' | cut -d' ' -f2-) $(jq -r '"\(.name) n=\(.tokens|length) chain=\(.tokens[0].chainId) t=\(.timestamp) keys=\(.tokens[0]|keys|join(","))"' o.json 2>/dev/null)"
+          done
+          for u in "coins/ethereum/contract/0x514910771af9ca656af840dff83e8264ecf986ca" "token_lists/ethereum/all.json"; do
+            echo "API $u $(curl -s -o o.json -D h.txt -w '%{http_code} %{size_download}' -H 'Origin: https://oneminutesdex.com' "https://api.coingecko.com/api/v3/$u") cors=$(grep -i '^access-control-allow-origin' h.txt | tr -d '\r')"; done
