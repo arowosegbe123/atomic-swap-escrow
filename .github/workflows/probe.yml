@@ -9,11 +9,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          curl -s "https://api.coingecko.com/api/v3/asset_platforms" > ap.json || true
-          echo "PLATFORMS"; jq -r '.[]? | select(.chain_identifier as $c | [1,56,137,42161,8453,10,4663] | index($c)) | "\(.chain_identifier) \(.id)"' ap.json || head -c 300 ap.json
-          for p in ethereum uniswap binance-smart-chain polygon-pos arbitrum-one base optimistic-ethereum robinhood robinhood-chain; do
-            c=$(curl -s -o o.json -D h.txt -w '%{http_code} %{size_download}' -H 'Origin: https://oneminutesdex.com' "https://tokens.coingecko.com/$p/all.json")
-            echo "LIST $p $c cors=$(grep -i '^access-control-allow-origin' h.txt | tr -d '\r' | cut -d' ' -f2) cache=$(grep -i '^cache-control' h.txt | tr -d '\r' | cut -d' ' -f2-) $(jq -r '"\(.name) n=\(.tokens|length) chain=\(.tokens[0].chainId) t=\(.timestamp) keys=\(.tokens[0]|keys|join(","))"' o.json 2>/dev/null)"
-          done
-          for u in "coins/ethereum/contract/0x514910771af9ca656af840dff83e8264ecf986ca" "token_lists/ethereum/all.json"; do
-            echo "API $u $(curl -s -o o.json -D h.txt -w '%{http_code} %{size_download}' -H 'Origin: https://oneminutesdex.com' "https://api.coingecko.com/api/v3/$u") cors=$(grep -i '^access-control-allow-origin' h.txt | tr -d '\r')"; done
+          B=https://pro-api.coinmarketcap.com/public-api
+          L=0x514910771AF9Ca656af840dff83E8264EcF986CA
+          q(){ echo "Q $1 -> $(curl -s -o o.json -D h.txt -w '%{http_code} %{size_download}' -H 'Origin: https://oneminutesdex.com' "$2") cors=[$(grep -i '^access-control-allow-origin' h.txt | tr -d '\r')] rl=[$(grep -iE '^(x-ratelimit|retry-after|cache-control)' h.txt | tr -d '\r' | tr '\n' ' ')]"; head -c ${3:-500} o.json; echo; }
+          q info "$B/v2/cryptocurrency/info?address=$L" 200
+          jq -c '.data|to_entries[]|.value|{id,name,symbol,platform,contract_address:(.contract_address|map({a:.contract_address,p:.platform.name}))}' o.json | head -c 900; echo
+          q info-lower "$B/v2/cryptocurrency/info?address=$(echo $L | tr A-F a-f)" 100
+          q info-unknown "$B/v2/cryptocurrency/info?address=0x00000000000000000000000000000000000000aa" 300
+          q info-rh "$B/v2/cryptocurrency/info?address=0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168" 100
+          jq -c '.data|to_entries[]|.value|{name,symbol,c:(.contract_address|map(.platform.name))}' o.json | head -c 500; echo
+          q map "$B/v1/cryptocurrency/map?limit=5000&start=1" 100
+          jq -c '[.data[]|select(.platform!=null)]|{n:length,by:(group_by(.platform.name)|map({(.[0].platform.name):length})|add)}' o.json | head -c 900; echo; jq -c '.data[10:12]' o.json
+          q uniswaplist "https://api.coinmarketcap.com/data-api/v3/uniswap/all.json" 200
+          jq -c '{name,timestamp,n:(.tokens|length),chains:([.tokens[].chainId]|unique)}' o.json
+          curl -s -o /dev/null -D - -X OPTIONS -H 'Origin: https://oneminutesdex.com' -H 'Access-Control-Request-Method: GET' "$B/v1/cryptocurrency/map" | grep -iE '^HTTP|access-control'
+          for i in $(seq 1 40); do curl -s -o /dev/null -w '%{http_code} ' "$B/v2/cryptocurrency/info?address=$L"; done; echo "BURST"
