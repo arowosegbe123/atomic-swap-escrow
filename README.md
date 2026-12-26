@@ -66,11 +66,12 @@ Anyone can call `faucet()` on a test token to get 10,000 coins. Testnet only.
 | Label | Meaning |
 |---|---|
 | ✓ Verified | You added this exact address to `t` in `CHAINS` (`web/app.js`) |
-| Listed on CoinGecko | CoinGecko tracks this exact address. Not a guarantee |
+| Listed on CoinGecko / CoinMarketCap / CoinGecko + CMC | They track this exact address on this network. Not a guarantee |
 | Not verified | Neither. If its symbol matches a CoinGecko token, the page warns that it may be a copy |
-| ⛔ Possible fake | Uses the name of a verified token, and CoinGecko does not list the address |
+| ⛔ Possible fake | Uses the name of a verified token, and CoinGecko does not list the address. A CoinMarketCap listing alone does not unblock it |
 
 The CoinGecko lists are read live by the visitor's browser. No API key is needed and no copy is stored here.
+CoinMarketCap is asked about one address at a time, when a visitor opens a token. Its no-key service has a shared limit, so the CMC label can be missing at busy times.
 
 ## Limits
 - Native coins (ETH, BNB) must be wrapped first. Rebasing tokens are not supported.
