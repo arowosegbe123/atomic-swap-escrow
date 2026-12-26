@@ -19,6 +19,6 @@ contract Deploy is Script {
         vm.stopBroadcast();
 
         console2.log("AtomicSwap deployed at", address(swap));
-        console2.log("Put this address in web/index.html -> CHAINS[<chainId>].swap");
+        console2.log("Put this address in web/app.js -> CHAINS[<chainId>].swap");
     }
 }

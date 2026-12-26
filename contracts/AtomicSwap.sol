@@ -195,15 +195,16 @@ contract AtomicSwap {
         if (half >= base) revert InvalidOrder();
 
         // Atomic legs: any failure reverts the whole transaction.
+        // No fee, no fee transfer: setting the fee to 0 keeps swaps working if the fee wallet is ever blacklisted.
         // The stablecoin giver pays S + half; the stablecoin receiver gets S - half; the platform gets 2 x half.
         if (makerGivesStable) {
             _safeTransferFrom(o.makerToken, o.maker, msg.sender, o.makerAmount - half);
-            _safeTransferFrom(o.makerToken, o.maker, recipient, 2 * half);
+            if (half != 0) _safeTransferFrom(o.makerToken, o.maker, recipient, 2 * half);
             _safeTransferFrom(o.takerToken, msg.sender, o.maker, o.takerAmount);
         } else {
             _safeTransferFrom(o.makerToken, o.maker, msg.sender, o.makerAmount);
             _safeTransferFrom(o.takerToken, msg.sender, o.maker, o.takerAmount - half);
-            _safeTransferFrom(o.takerToken, msg.sender, recipient, 2 * half);
+            if (half != 0) _safeTransferFrom(o.takerToken, msg.sender, recipient, 2 * half);
         }
 
         // what each side ACTUALLY received must meet the minimum they agreed to (protects against token transfer taxes)

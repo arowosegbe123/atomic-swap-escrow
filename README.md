@@ -14,8 +14,10 @@ The contract never holds funds. Both transfers happen, or neither does.
 | `test/AtomicSwap.t.sol` | Foundry test suite |
 | `script/Deploy.s.sol` | Deployment script |
 | `web/index.html` | Static page (create, share and fill orders; no server) |
+| `web/app.js` | The page's code and network settings (`CHAINS`) |
+| `web/ethers-6.13.4.umd.min.js` | Official ethers library, hosted here so no outside script can run |
 | `tools/sign-order.js` | Example order signer (ethers v6) |
-| `.github/workflows/ci.yml` | CI: builds, tests, checks the page script |
+| `.github/workflows/cl.yml` | CI: builds, tests, checks the page script |
 
 ## Quick start
 ```bash
@@ -46,8 +48,8 @@ export FEE_BPS=100
 export STABLECOINS=0xUSDC,0xUSDT     # this chain's stablecoins, fixed forever
 forge script script/Deploy.s.sol --rpc-url $RPC_URL --private-key $KEY --broadcast
 ```
-Then put the printed address in `web/index.html` under `CHAINS[<chainId>].swap`
-and host `web/index.html` on any static host (GitHub Pages, Netlify, Vercel).
+Then put the printed address in `web/app.js` under `CHAINS[<chainId>].swap`
+and host the whole `web/` folder on any static host (GitHub Pages, Netlify, Vercel).
 Check the token addresses in `CHAINS` against a block explorer before launch.
 
 ## Testnet first
@@ -63,4 +65,4 @@ Anyone can call `faucet()` on a test token to get 10,000 coins. Testnet only.
 ## Limits
 - Native coins (ETH, BNB) must be wrapped first. Rebasing tokens are not supported.
 - Scam tokens cannot be blocked by a contract. The page warns and asks users to confirm addresses.
-- The page uses ethers from a CDN and was only syntax-checked, not run in a browser, before this commit.
+- Revoking an approval does not cancel an order. The page offers to cancel first, but it only knows orders made in that browser.
