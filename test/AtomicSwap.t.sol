@@ -29,7 +29,7 @@ contract MockERC20 {
         return true;
     }
 
-    function transferFrom(address f, address t, uint256 a) external returns (bool) {
+    function transferFrom(address f, address t, uint256 a) external virtual returns (bool) {
         uint256 al = allowance[f][msg.sender];
         require(al >= a, "allowance");
         allowance[f][msg.sender] = al - a;
