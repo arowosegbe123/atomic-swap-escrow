@@ -10,11 +10,33 @@ jobs:
     steps:
       - run: |
           set +e
-          B=https://pro-api.coinmarketcap.com/public-api
-          q(){ for t in 1 2 3 4 5 6 7 8; do c=$(curl -s -o o.json -D h.txt -w '%{http_code}' -H 'Origin: https://oneminutesdex.com' "$B/v2/cryptocurrency/info?address=$2"); [ "$c" = 429 ] || break; w=$(grep -i '^retry-after' h.txt | tr -dc 0-9); sleep $(( ${w:-6} + t )); done; echo "Q $1 -> $c size=$(wc -c < o.json) $(grep -i '^access-control-allow-origin' h.txt | tr -d '\r')"; jq -c '.data|to_entries[]?|.value|{t:type,id,name,symbol,status,is_hidden,category,notice,cs:[.contract_address[]?|{a:.contract_address,p:.platform.name}][0:9]}' o.json 2>/dev/null | head -c 1000; [ "$c" = 200 ] || head -c 250 o.json; echo; }
-          q unknown 0x00000000000000000000000000000000000000aa
-          q rh-usdg 0x5fc5360d0400a0fd4f2af552add042d716f1d168
-          q rh-usdc 0x80e0e24718dbfcad49ecaa6f1e6c89a190586ca8
-          q cake 0x0e09fabb73bd3ade0a17ecc321fd13a19e81ce82
-          q polygon-link 0x53e0bca35ec356bd5dddfebbd1fc0fd03fabad39
+          while read p k a; do [ -f $p.json ] || curl -s "https://tokens.coingecko.com/$p/all.json" > $p.json
+            echo "V $p $k $a $(jq -r --arg a $a '[.tokens[]|select((.address|ascii_downcase)==$a)|"CG:"+.symbol+" ("+.name+")"]|if length==0 then "NOT ON COINGECKO" else join(",") end' $p.json)"
+          done <<'L'
+          ethereum USDC 0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48
+          ethereum USDT 0xdac17f958d2ee523a2206206994597c13d831ec7
+          ethereum DAI 0x6b175474e89094c44da98b954eedeac495271d0f
+          ethereum WETH 0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2
+          ethereum WBTC 0x2260fac5e5542a773aa44fbcfedf7c193bc2c599
+          binance-smart-chain WBNB 0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c
+          binance-smart-chain USDT 0x55d398326f99059ff775485246999027b3197955
+          binance-smart-chain USDC 0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d
+          polygon-pos USDC 0x3c499c542cef5e3811e1192ce70d8cc03d5c3359
+          polygon-pos USDT 0xc2132d05d31c914a87c6611c10748aeb04b58e8f
+          polygon-pos WMATIC 0x0d500b1d8e8ef31e21c99d1db9a6444d3adf1270
+          polygon-pos WETH 0x7ceb23fd6bc0add59e62ac25578270cff1b9f619
+          arbitrum-one USDC 0xaf88d065e77c8cc2239327c5edb3a432268e5831
+          arbitrum-one USDT 0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9
+          arbitrum-one WETH 0x82af49447d8a07e3bd95bd0d56f35241523fbab1
+          base USDC 0x833589fcd6edb6e08f4c7c32d4f71b54bda02913
+          base WETH 0x4200000000000000000000000000000000000006
+          optimistic-ethereum USDC 0x0b2c639c533813f4aa9d7837caf62653d097ff85
+          optimistic-ethereum USDT 0x94b008aa00579c1307b0ef2c499ad98a8ce58e58
+          optimistic-ethereum WETH 0x4200000000000000000000000000000000000006
+          robinhood USDC 0x80e0e24718dbfcad49ecaa6f1e6c89a190586ca8
+          robinhood USDG 0x5fc5360d0400a0fd4f2af552add042d716f1d168
+          L
+          echo "RH stables:"; jq -r '.tokens[]|select(.symbol|test("USD";"i"))|"R \(.symbol) \(.name) \(.address)"' robinhood.json
+          curl -s "https://robinhoodchain.blockscout.com/api/v2/tokens/0x80e0e24718dbFcad49ECAA6F1e6C89A190586cA8" | head -c 700; echo
+          curl -s "https://robinhoodchain.blockscout.com/api/v2/addresses/0x80e0e24718dbFcad49ECAA6F1e6C89A190586cA8" | jq -c '{name,is_verified,creator_address_hash,implementations}' 
           true
