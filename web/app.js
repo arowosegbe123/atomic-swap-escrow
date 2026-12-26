@@ -20,6 +20,9 @@ const TOKEN_LISTS=["https://tokens.uniswap.org","https://tokens.pancakeswap.fina
 // CoinGecko's public list for each network. Read live by the user's browser: no API key, and nothing is copied onto this site.
 // "Listed on CoinGecko" only says CoinGecko tracks this exact address. It is NOT the site's own ✓ Verified (that is `t` in CHAINS).
 const CG_ID={1:"ethereum",56:"binance-smart-chain",137:"polygon-pos",42161:"arbitrum-one",8453:"base",10:"optimistic-ethereum",4663:"robinhood"};
+// CoinMarketCap is asked about ONE address at a time, live, when a user opens that token. No API key. `platform.name` in its answers:
+const CMC_NET={1:"Ethereum",56:"BNB Smart Chain (BEP20)",137:"Polygon",42161:"Arbitrum",8453:"Base",10:"Optimism",4663:"Robinhood Chain"};
+const CMC_URL="https://pro-api.coinmarketcap.com/public-api/v2/cryptocurrency/info?address=";
 const cgList=id=>"https://tokens.coingecko.com/"+CG_ID[id]+"/all.json";
 
 // SECURITY: the page only talks to the swap contract set in CHAINS[...].swap. A link can never choose the contract.
@@ -91,17 +94,40 @@ function risk(a,sym){
   if(!c)return{lv:"warn",m:"⚠ Unverified token (no verified list for this network). Check the address on a block explorer."};
   const al=a.toLowerCase();
   for(const [k,v] of Object.entries(c.t))if(v.toLowerCase()===al)return{lv:"ok",m:"✓ Verified: "+k};
-  const u=String(sym).toUpperCase(),L=tmap.get(al),cg=!!(L&&L.cg);
+  const u=String(sym).toUpperCase(),L=tmap.get(al),cg=!!(L&&L.cg),M=cmcSeen.get(chainId+":"+al)||null,cm=!!M,on=listedOn(cg,cm),same=cgSym.get(u);
   const clash=Object.keys(c.t).find(k=>k.toUpperCase()===u||"W"+k.toUpperCase()===u||k.toUpperCase()==="W"+u);
-  if(clash&&cg)return{lv:"warn",cg,m:"⚠ Listed on CoinGecko as \""+L.n+"\", but this is NOT the verified "+clash+" on this network. It only shares the name. Make sure it is the token you mean."};
+  if(clash&&cg)return{lv:"warn",m:"⚠ Listed on "+on+" as \""+L.n+"\", but this is NOT the verified "+clash+" on this network. It only shares the name. Make sure it is the token you mean."};
   if(clash)return{lv:"danger",m:"⛔ DANGER: this token calls itself "+sym+" but is NOT the verified "+clash+" on this network. Probably a fake."};
-  if(cg)return{lv:"listed",cg,m:"Listed on CoinGecko as \""+L.n+"\" at this exact address. A listing is not a guarantee, so still check the address from the project's official source."};
-  const same=cgSym.get(u);
+  if(M&&M.notice)return{lv:"warn",m:"⚠ Listed on "+on+" as \""+M.n+"\", with this notice from CoinMarketCap: "+M.notice};
+  if(cm&&!cg&&same)return{lv:"warn",m:"⚠ Listed on CoinMarketCap as \""+M.n+"\", but CoinGecko lists a different token called "+sym+" ("+same[0].n+", "+short(same[0].a)+"). Make sure it is the token you mean."};
+  if(on)return{lv:"listed",m:"Listed on "+on+" as \""+(cg?L.n:M.n)+"\" at this exact address. A listing is not a guarantee, so still check the address from the project's official source."};
   if(same)return{lv:"warn",m:"⚠ Careful: this address is not on CoinGecko, but "+(same.length===1?"another token called "+sym+" is ("+same[0].n+", "+short(same[0].a)+"). This could be a copy.":same.length+" other tokens called "+sym+" are. This could be a copy.")+" Confirm the address from the project's official source."};
   if(L)return{lv:"listed",m:"Found on a public token list as \""+L.n+"\". Lists can contain look-alikes, so still check the address from the project's official source."};
   return{lv:"warn",m:"⚠ Unverified token. Anyone can create a token with any name. Confirm the address from the project's official source."};
 }
-const listTag=e=>e&&e.cg?"Listed on CoinGecko":"Not verified";
+const listedOn=(cg,cm)=>cg&&cm?"CoinGecko and CoinMarketCap":cg?"CoinGecko":cm?"CoinMarketCap":"";
+const listTag=e=>{const on=e?listedOn(e.cg,cmcSeen.get(chainId+":"+e.a.toLowerCase())):"";return on?"Listed on "+(on.includes(" and ")?"CoinGecko + CMC":on):"Not verified"};
+// cmcSeen: "chain:address" -> {n,notice} if listed, null if not. Kept in memory for this visit only. A failed check is not remembered
+// and never shown as "not listed": the label is simply missing.
+const cmcSeen=new Map(),cmcBusy=new Map();
+function cmcCheck(a){
+  const id=chainId,al=String(a).toLowerCase(),k=id+":"+al,c=CHAINS[id];
+  if(!CMC_NET[id]||!/^0x[0-9a-f]{40}$/.test(al)||cmcSeen.has(k)||(c&&Object.values(c.t).some(v=>v.toLowerCase()===al)))return Promise.resolve();
+  if(!cmcBusy.has(k))cmcBusy.set(k,cmcAsk(id,al,k).catch(()=>{}).finally(()=>cmcBusy.delete(k)));
+  return Promise.race([cmcBusy.get(k),new Promise(r=>setTimeout(r,4000))]); // never hold the page up for long
+}
+async function cmcAsk(id,al,k){
+  for(let n=0;n<2;n++){
+    const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),8000);let r,j;
+    try{r=await fetch(CMC_URL+al,{signal:ac.signal,referrerPolicy:"no-referrer"});if(r.ok)j=await r.json()}finally{clearTimeout(tm)}
+    if(r.status===429&&!n){await new Promise(x=>setTimeout(x,3000));continue} // shared limit: wait, then try once more
+    if(r.status===400){cmcSeen.set(k,null);return} // how CoinMarketCap answers for an address it does not know
+    if(!j||!j.data||typeof j.data!=="object")return;
+    // the same address can be a different token on another network, so the network must match too
+    const hit=Object.values(j.data).flat().find(e=>e&&Array.isArray(e.contract_address)&&e.contract_address.some(x=>x&&String(x.contract_address).toLowerCase()===al&&x.platform&&x.platform.name===CMC_NET[id]));
+    cmcSeen.set(k,hit?{n:String(hit.name||"").slice(0,40),notice:String(hit.notice||"").replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim().slice(0,240)}:null);return;
+  }
+}
 // A signed order stays valid until it is filled, cancelled ON-CHAIN or expired. Revoking an approval only pauses it:
 // the next approval of the same token makes it fillable again at its OLD price. So we find such orders and ask: keep or cancel?
 // (Only orders created in this browser are known to the page.)
@@ -207,14 +233,14 @@ function refreshImpUI(){
 async function openImport(a,hostId){
   const host=$(hostId);host.style.display="block";host.innerHTML='<div class="h">Loading token details…</div>';if(hostId==="timp")$("tres").style.display="none";
   let t;try{a=ethers.getAddress(a);t=await tok(a)}catch{host.innerHTML='<div class="impcard er">That address is not a valid token on this network, so it cannot be imported.</div>';return}
-  await Promise.race([ensureLists().catch(()=>{}),new Promise(r=>setTimeout(r,2500))]);
+  await Promise.all([Promise.race([ensureLists().catch(()=>{}),new Promise(r=>setTimeout(r,2500))]),cmcCheck(a)]);
   const L=tmap.get(a.toLowerCase()),name=(L&&L.n)||await tokName(a),r=risk(a,t.s),bad=r.lv==="danger";
   host.innerHTML=`<div class="impcard"><div class="hd"></div>
     <div class="kv"><span>Name</span><span>${esc(name||"(none)")}</span></div>
     <div class="kv"><span>Symbol</span><span>${esc(t.s)}</span></div>
     <div class="kv"><span>Decimals</span><span>${esc(String(t.d))}</span></div>
     <div class="kv"><span>Address</span><span><code>${esc(a)}</code> ${tokLink(a)}</span></div>
-    <div class="kv"><span>Source</span><span>${L?(L.cg?"Listed on CoinGecko":"On a public token list"):"Not on any token list"}</span></div>
+    <div class="kv"><span>Source</span><span>${esc((x=>x?"Listed on "+x:L?"On a public token list":"Not on any list we checked")(listedOn(L&&L.cg,cmcSeen.get(chainId+":"+a.toLowerCase()))))}</span></div>
     <div class="${bad?"er":"wn"}" style="font-size:13px;margin-top:8px">${esc(r.m)}</div>
     ${bad?"":`<label class="chk"><input type="checkbox" class="impack"><span>I checked this token's address on a block explorer and it is the right token.</span></label>`}
     <div class="acts">${bad?"":`<button type="button" class="impok" disabled>Import token</button>`}<button type="button" class="g impno">${bad?"Close":"Cancel"}</button></div></div>`;
@@ -386,7 +412,7 @@ async function describe(inp,out,role,force){
     if(role==="stable"){
       let ok=false,known=ethers.isAddress($("ca").value.trim());if(known){try{ok=await swapC(caddr()).isStable(a)}catch{}}
       if(!known)txt+=" · enter the contract address to verify it is an accepted stablecoin";else txt+=ok?" · ✓ accepted stablecoin on this network":" · ✗ not an accepted stablecoin on this network";cls="sinfo "+(!known?"":ok?"ok":"er");
-    }else{await ensureLists();const r=risk(a,t.s);txt+=" · "+r.m;cls="sinfo "+(r.lv==="danger"?"er":r.lv==="ok"?"ok":"wn")}
+    }else{await Promise.all([ensureLists(),cmcCheck(a)]);const r=risk(a,t.s);txt+=" · "+r.m;cls="sinfo "+(r.lv==="danger"?"er":r.lv==="ok"?"ok":"wn")}
     if(isSaved(a))txt+=" · ★ imported by you";
     o.className=cls;o.textContent="";
     if(role!=="stable"){await ensureLists();o.append(logoEl(logoFor(a),t.s,a))}
@@ -439,7 +465,7 @@ async function notice(){
     more+=`<p style="margin:0 0 10px;color:var(--mut);font-size:13.5px">Your order is signed with a fee limit of ${pctCap}%, so it can never cost you more.${capBps>bps?" Worst case at that limit: "+(sell?"you receive at least the amount above.":"up to "+esc(fmt(sA+halfW,st.d))+" "+SY+" leaves your wallet."):""} Fee increases are announced 3 days before they apply.</p>`;
     more+=`<div style="margin-top:6px"><b>Check the addresses before you agree:</b><br>Token: <b>${TS}</b><br><code>${esc(T)}</code> ${tokLink(T)}<br>Stablecoin: <b>${SY}</b><br><code>${esc(S)}</code> ${tokLink(S)}</div>`;
     if(!locked)more+=`<div class="wn" style="margin-top:10px;font-size:13.5px">Anyone with the link can fill this order. When someone fills it, their transaction waits in a public queue where a bot can copy it and get in first, so the bot takes the deal and the real buyer's transaction fails. For a valuable deal, choose "Only one wallet" on the previous step.</div>`;
-    await ensureLists();if(seq!==ntSeq)return;const r=risk(T,tt.s);
+    await Promise.all([ensureLists(),cmcCheck(T)]);if(seq!==ntSeq)return;const r=risk(T,tt.s);
     $("risk").style.display="block";$("risktxt").textContent=r.lv==="danger"?"I understand this token may be a FAKE copy of a known token, and I have checked its address myself.":r.lv==="warn"||r.lv==="listed"?"I have checked this token's address myself and it is the exact token I mean. This site has not verified it.":"I have checked the token and stablecoin addresses above and they are the right ones.";
     if(r.lv!=="ok")more+=`<div class="${r.lv==="danger"?"er":"wn"}" style="margin-top:10px;font-size:13.5px">${esc(r.m)}</div>`;
     lastNotice={bps:capBps,fee,sell,tA,sA,tt,st,T,S,r,minRecv};
@@ -496,7 +522,7 @@ async function openFill(p){
     if(stale())return;
     const half=ceilF(mS?BigInt(o.makerAmount):BigInt(o.takerAmount),bps),pc=esc(String(Number(bps)/100));
     const valid=res[0];
-    try{await Promise.race([ensureLists().catch(()=>{}),new Promise(r=>setTimeout(r,6000))])}catch{}
+    try{await Promise.all([Promise.race([ensureLists().catch(()=>{}),new Promise(r=>setTimeout(r,6000))]),cmcCheck(o.makerToken),cmcCheck(o.takerToken)])}catch{}
     if(stale())return;
     const rm=risk(o.makerToken,m.s),rt=risk(o.takerToken,t.s);
     const rows=[["You receive",lgPh(o.makerToken,m.s)+esc(fmt(o.makerAmount,m.d))+" "+esc(m.s)+"<br><code>"+esc(o.makerToken)+"</code> "+tokLink(o.makerToken)],["You pay",lgPh(o.takerToken,t.s)+esc(fmt(o.takerAmount,t.d))+" "+esc(t.s)+"<br><code>"+esc(o.takerToken)+"</code> "+tokLink(o.takerToken)],
@@ -749,14 +775,14 @@ async function renderTM(){
     let t;try{t=await tok(q)}catch{if(seq!==tmSeq)return;box.innerHTML="";box.append(msgEl("No token found at that address on "+c.n+". Check the address and the network.","er"));return}
     if(seq!==tmSeq)return;
     const a=ethers.getAddress(q);
-    await Promise.race([ensureLists().catch(()=>{}),new Promise(r=>setTimeout(r,2000))]);
+    await Promise.all([Promise.race([ensureLists().catch(()=>{}),new Promise(r=>setTimeout(r,2000))]),cmcCheck(a)]);
     const L=tmap.get(a.toLowerCase()),name=(L&&L.n)||await tokName(a);
     if(seq!==tmSeq)return;
     const r=risk(a,t.s),imp=isSaved(a);
     box.innerHTML="";box.append(secEl("Token found"));
     if(r.lv==="danger"){box.append(trow({a,s:t.s,n:name,l:logoFor(a),tag:"⛔ Possible fake",pick:()=>say(r.m,"er")}));box.append(msgEl(r.m,"er"));return}
     if(r.lv==="ok"||imp)box.append(trow({a,s:t.s,n:name,l:logoFor(a),tag:r.lv==="ok"?"✓ Verified":"★ Imported",bal:true,pick:()=>pickToken("token",a),act:imp&&r.lv!=="ok"?"Remove":null,actFn:()=>removeImport(a)}));
-    else box.append(trow({a,s:t.s,n:name,l:logoFor(a),tag:listTag(L),pick:()=>openImport(a,"timp"),act:"Import",actFn:()=>openImport(a,"timp")}));
+    else box.append(trow({a,s:t.s,n:name,l:logoFor(a),tag:listTag({a,cg:!!(L&&L.cg)}),pick:()=>openImport(a,"timp"),act:"Import",actFn:()=>openImport(a,"timp")}));
     return;
   }
   const ql=q.toLowerCase(),seen=new Set(),match=e=>!ql||e.s.toLowerCase().includes(ql)||(e.n||"").toLowerCase().includes(ql);
