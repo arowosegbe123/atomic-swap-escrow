@@ -62,6 +62,16 @@ forge script script/Deploy.s.sol --rpc-url $RPC_URL --private-key $KEY --broadca
 ```
 Anyone can call `faucet()` on a test token to get 10,000 coins. Testnet only.
 
+## Token labels
+| Label | Meaning |
+|---|---|
+| ✓ Verified | You added this exact address to `t` in `CHAINS` (`web/app.js`) |
+| Listed on CoinGecko | CoinGecko tracks this exact address. Not a guarantee |
+| Not verified | Neither. If its symbol matches a CoinGecko token, the page warns that it may be a copy |
+| ⛔ Possible fake | Uses the name of a verified token, and CoinGecko does not list the address |
+
+The CoinGecko lists are read live by the visitor's browser. No API key is needed and no copy is stored here.
+
 ## Limits
 - Native coins (ETH, BNB) must be wrapped first. Rebasing tokens are not supported.
 - Scam tokens cannot be blocked by a contract. The page warns and asks users to confirm addresses.

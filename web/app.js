@@ -17,6 +17,10 @@ const CHAINS={
 // They only power SEARCH. Any ERC-20 on the chain works by pasting its address. Add or remove list URLs freely.
 // Lists are fetched by the user's browser; if one fails to load, search just has fewer results.
 const TOKEN_LISTS=["https://tokens.uniswap.org","https://tokens.pancakeswap.finance/pancakeswap-extended.json"];
+// CoinGecko's public list for each network. Read live by the user's browser: no API key, and nothing is copied onto this site.
+// "Listed on CoinGecko" only says CoinGecko tracks this exact address. It is NOT the site's own ✓ Verified (that is `t` in CHAINS).
+const CG_ID={1:"ethereum",56:"binance-smart-chain",137:"polygon-pos",42161:"arbitrum-one",8453:"base",10:"optimistic-ethereum",4663:"robinhood"};
+const cgList=id=>"https://tokens.coingecko.com/"+CG_ID[id]+"/all.json";
 
 // SECURITY: the page only talks to the swap contract set in CHAINS[...].swap. A link can never choose the contract.
 // Leave false in production. Set true only when testing with a contract that isn't in CHAINS yet.
@@ -87,13 +91,17 @@ function risk(a,sym){
   if(!c)return{lv:"warn",m:"⚠ Unverified token (no verified list for this network). Check the address on a block explorer."};
   const al=a.toLowerCase();
   for(const [k,v] of Object.entries(c.t))if(v.toLowerCase()===al)return{lv:"ok",m:"✓ Verified: "+k};
-  const u=String(sym).toUpperCase();
+  const u=String(sym).toUpperCase(),L=tmap.get(al),cg=!!(L&&L.cg);
   const clash=Object.keys(c.t).find(k=>k.toUpperCase()===u||"W"+k.toUpperCase()===u||k.toUpperCase()==="W"+u);
+  if(clash&&cg)return{lv:"warn",cg,m:"⚠ Listed on CoinGecko as \""+L.n+"\", but this is NOT the verified "+clash+" on this network. It only shares the name. Make sure it is the token you mean."};
   if(clash)return{lv:"danger",m:"⛔ DANGER: this token calls itself "+sym+" but is NOT the verified "+clash+" on this network. Probably a fake."};
-  const L=tmap.get(al);
+  if(cg)return{lv:"listed",cg,m:"Listed on CoinGecko as \""+L.n+"\" at this exact address. A listing is not a guarantee, so still check the address from the project's official source."};
+  const same=cgSym.get(u);
+  if(same)return{lv:"warn",m:"⚠ Careful: this address is not on CoinGecko, but "+(same.length===1?"another token called "+sym+" is ("+same[0].n+", "+short(same[0].a)+"). This could be a copy.":same.length+" other tokens called "+sym+" are. This could be a copy.")+" Confirm the address from the project's official source."};
   if(L)return{lv:"listed",m:"Found on a public token list as \""+L.n+"\". Lists can contain look-alikes, so still check the address from the project's official source."};
   return{lv:"warn",m:"⚠ Unverified token. Anyone can create a token with any name. Confirm the address from the project's official source."};
 }
+const listTag=e=>e&&e.cg?"Listed on CoinGecko":"Not verified";
 // A signed order stays valid until it is filled, cancelled ON-CHAIN or expired. Revoking an approval only pauses it:
 // the next approval of the same token makes it fillable again at its OLD price. So we find such orders and ask: keep or cancel?
 // (Only orders created in this browser are known to the page.)
@@ -206,7 +214,7 @@ async function openImport(a,hostId){
     <div class="kv"><span>Symbol</span><span>${esc(t.s)}</span></div>
     <div class="kv"><span>Decimals</span><span>${esc(String(t.d))}</span></div>
     <div class="kv"><span>Address</span><span><code>${esc(a)}</code> ${tokLink(a)}</span></div>
-    <div class="kv"><span>Source</span><span>${L?"On a public token list":"Not on any token list"}</span></div>
+    <div class="kv"><span>Source</span><span>${L?(L.cg?"Listed on CoinGecko":"On a public token list"):"Not on any token list"}</span></div>
     <div class="${bad?"er":"wn"}" style="font-size:13px;margin-top:8px">${esc(r.m)}</div>
     ${bad?"":`<label class="chk"><input type="checkbox" class="impack"><span>I checked this token's address on a block explorer and it is the right token.</span></label>`}
     <div class="acts">${bad?"":`<button type="button" class="impok" disabled>Import token</button>`}<button type="button" class="g impno">${bad?"Close":"Cancel"}</button></div></div>`;
@@ -226,22 +234,29 @@ async function openImport(a,hostId){
 $("det").addEventListener("click",e=>{const b=e.target.closest(".impbtn");if(!b)return;const a=b.dataset.a;if(isSaved(a))removeImport(a);else openImport(a,"impF")});
 
 // ───────── token search (public lists) ─────────
-let tmap=new Map(),tlist=[];const rawLists=new Map();
+// tmap: address -> token (cg = on CoinGecko). cgSym: SYMBOL -> CoinGecko tokens using it, to spot copies.
+let tmap=new Map(),tlist=[],cgSym=new Map();const rawLists=new Map();
 let listsP=null;function ensureLists(){if(!listsP)listsP=loadLists();return listsP}
+async function rawList(u){
+  if(rawLists.has(u))return rawLists.get(u);
+  const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),15000); // a stuck list must never block the page
+  try{const r=await fetch(u,{signal:ac.signal,referrerPolicy:"no-referrer"});if(!r.ok)return[];const t=(await r.json()).tokens;const l=Array.isArray(t)?t:[];rawLists.set(u,l);return l}
+  catch{return[]}finally{clearTimeout(tm)}
+}
 async function loadLists(){
-  const id=chainId;tmap=new Map();tlist=[];if(!id)return;
-  await Promise.all(TOKEN_LISTS.map(async u=>{
-    try{
-      if(!rawLists.has(u))rawLists.set(u,(await (await fetch(u)).json()).tokens||[]);
-      for(const t of rawLists.get(u)){
-        if(Number(t.chainId)!==id||!ethers.isAddress(t.address))continue;
-        const a=ethers.getAddress(t.address).toLowerCase();if(tmap.has(a))continue;
-        const e={a:ethers.getAddress(t.address),s:String(t.symbol||"").slice(0,20),n:String(t.name||"").slice(0,40),l:logoUrl(t.logoURI)};
-        tmap.set(a,e);tlist.push(e);
-      }
-    }catch{}
-  }));
-  listsReady=true;
+  const id=chainId,map=new Map(),list=[],syms=new Map();tmap=new Map();tlist=[];cgSym=new Map();if(!id)return;
+  const urls=CG_ID[id]?[...TOKEN_LISTS,cgList(id)]:TOKEN_LISTS,all=await Promise.all(urls.map(rawList));
+  if(id!==chainId)return; // the network changed while loading: these tokens belong to the old one
+  all.forEach((tokens,n)=>{
+    const cg=!!CG_ID[id]&&n===urls.length-1;
+    for(const t of tokens){
+      if(!t||Number(t.chainId)!==id||!/^0x[0-9a-fA-F]{40}$/.test(t.address))continue;
+      const a=t.address.toLowerCase();let e=map.get(a);
+      if(!e){e={a,s:String(t.symbol||"").slice(0,20),n:String(t.name||"").slice(0,40),l:logoUrl(t.logoURI),cg:false};map.set(a,e);list.push(e)}
+      if(cg&&!e.cg){e.cg=true;e.n=String(t.name||"").slice(0,40)||e.n;const k=String(t.symbol||"").toUpperCase();if(k){if(syms.has(k))syms.get(k).push(e);else syms.set(k,[e])}}
+    }
+  });
+  tmap=map;tlist=list;cgSym=syms;listsReady=true;
 }
 
 
@@ -481,7 +496,7 @@ async function openFill(p){
     if(stale())return;
     const half=ceilF(mS?BigInt(o.makerAmount):BigInt(o.takerAmount),bps),pc=esc(String(Number(bps)/100));
     const valid=res[0];
-    try{await Promise.race([ensureLists().catch(()=>{}),new Promise(r=>setTimeout(r,2500))])}catch{}
+    try{await Promise.race([ensureLists().catch(()=>{}),new Promise(r=>setTimeout(r,6000))])}catch{}
     if(stale())return;
     const rm=risk(o.makerToken,m.s),rt=risk(o.takerToken,t.s);
     const rows=[["You receive",lgPh(o.makerToken,m.s)+esc(fmt(o.makerAmount,m.d))+" "+esc(m.s)+"<br><code>"+esc(o.makerToken)+"</code> "+tokLink(o.makerToken)],["You pay",lgPh(o.takerToken,t.s)+esc(fmt(o.takerAmount,t.d))+" "+esc(t.s)+"<br><code>"+esc(o.takerToken)+"</code> "+tokLink(o.takerToken)],
@@ -699,7 +714,7 @@ function openTM(role){
   tmRole=role;$("tmT").textContent=role==="token"?"Select token":"Select stablecoin";
   $("tsq").value="";$("tsq").style.display=role==="token"?"":"none";
   $("timp").style.display="none";$("timp").innerHTML="";$("tres").style.display="";
-  $("tm").hidden=false;document.body.classList.add("nosc");renderTM();
+  $("cgBy").hidden=role!=="token"||!CG_ID[chainId];$("tm").hidden=false;document.body.classList.add("nosc");renderTM();
   if(role==="token")setTimeout(()=>$("tsq").focus(),60);
 }
 function closeTM(){$("tm").hidden=true;document.body.classList.remove("nosc")}
@@ -741,7 +756,7 @@ async function renderTM(){
     box.innerHTML="";box.append(secEl("Token found"));
     if(r.lv==="danger"){box.append(trow({a,s:t.s,n:name,l:logoFor(a),tag:"⛔ Possible fake",pick:()=>say(r.m,"er")}));box.append(msgEl(r.m,"er"));return}
     if(r.lv==="ok"||imp)box.append(trow({a,s:t.s,n:name,l:logoFor(a),tag:r.lv==="ok"?"✓ Verified":"★ Imported",bal:true,pick:()=>pickToken("token",a),act:imp&&r.lv!=="ok"?"Remove":null,actFn:()=>removeImport(a)}));
-    else box.append(trow({a,s:t.s,n:name,l:logoFor(a),tag:"Not verified",pick:()=>openImport(a,"timp"),act:"Import",actFn:()=>openImport(a,"timp")}));
+    else box.append(trow({a,s:t.s,n:name,l:logoFor(a),tag:listTag(L),pick:()=>openImport(a,"timp"),act:"Import",actFn:()=>openImport(a,"timp")}));
     return;
   }
   const ql=q.toLowerCase(),seen=new Set(),match=e=>!ql||e.s.toLowerCase().includes(ql)||(e.n||"").toLowerCase().includes(ql);
@@ -752,8 +767,10 @@ async function renderTM(){
   if(ver.length){box.append(secEl("Verified on "+c.n));ver.forEach(e=>box.append(trow({...e,tag:"✓ Verified",bal:true,pick:()=>pickToken("token",e.a)})))}
   if(imp.length){box.append(secEl("Imported by you"));imp.forEach(e=>box.append(trow({...e,tag:"★ Imported",bal:true,pick:()=>pickToken("token",e.a),act:"Remove",actFn:()=>removeImport(e.a)})))}
   if(!listsReady){box.append(msgEl("Loading token lists…"));ensureLists().then(()=>{if(seq===tmSeq)renderTM()});return}
-  const search=ql.length>=2,more=tlist.filter(e=>!seen.has(e.a.toLowerCase())&&(search?match(e):!!e.l)).slice(0,search?25:8);
-  if(more.length){box.append(secEl(search?"Results from public token lists":"Popular on "+c.n));more.forEach(e=>box.append(trow({a:e.a,s:e.s,n:e.n,l:e.l,tag:"Not verified",pick:()=>openImport(e.a,"timp"),act:"Import",actFn:()=>openImport(e.a,"timp")})))}
+  const search=ql.length>=2,rank=e=>(e.s.toLowerCase()===ql?0:e.s.toLowerCase().startsWith(ql)?2:4)+(e.cg?0:1); // exact symbol first, CoinGecko before the rest
+  const found=tlist.filter(e=>!seen.has(e.a)&&(search?match(e):!!e.l));if(search)found.sort((x,y)=>rank(x)-rank(y));
+  const more=found.slice(0,search?25:8).map(e=>({...e,a:ethers.getAddress(e.a)}));
+  if(more.length){box.append(secEl(search?"Results from public token lists":"Popular on "+c.n));more.forEach(e=>box.append(trow({a:e.a,s:e.s,n:e.n,l:e.l,tag:listTag(e),pick:()=>openImport(e.a,"timp"),act:"Import",actFn:()=>openImport(e.a,"timp")})))}
   if(!ver.length&&!imp.length&&!more.length)box.append(msgEl("No token found with that name. Paste its contract address in the box above and it will be looked up on "+c.n+"."));
 }
 let tmT=null;
