@@ -1,0 +1,820 @@
+// ───────── CONFIG ─────────
+// For each chain: your deployed contract (swap), the stablecoins you passed to the constructor (stable),
+// verified tokens (t, includes the stablecoins), and optionally a public rpc for read-only calls.
+// Stablecoins here MUST match the constructor list of that chain's deployment (the contract enforces it).
+const CHAINS={
+ 1:{n:"Ethereum",x:"https://etherscan.io",swap:"0xa89c89134efc0dc264ed9383b851b7a513a4b1c5",rpc:"",wrap:{s:"WETH",n:"ETH",a:"0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2"},stable:["USDC","USDT"],t:{USDC:"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",USDT:"0xdAC17F958D2ee523a2206206994597C13D831ec7",DAI:"0x6B175474E89094C44Da98b954EedeAC495271d0F",WETH:"0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",WBTC:"0x2260FAC5E5542a773Aa44fBCfeDf7C193bc2C599"}},
+ 56:{n:"BNB Chain",x:"https://bscscan.com",swap:"0xa89c89134efc0dc264ed9383b851b7a513a4b1c5",rpc:"",wrap:{s:"WBNB",n:"BNB",a:"0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c"},stable:["USDT","USDC"],t:{WBNB:"0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c",USDT:"0x55d398326f99059fF775485246999027B3197955",USDC:"0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d"}},
+ 137:{n:"Polygon",x:"https://polygonscan.com",swap:"0xa89c89134efc0dc264ed9383b851b7a513a4b1c5",rpc:"",wrap:{s:"WPOL",n:"POL",a:"0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270",ok:["WPOL","WMATIC"]},stable:["USDC"],t:{USDC:"0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359",USDT:"0xc2132D05D31c914a87C6611C10748AEb04B58e8F",WMATIC:"0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270",WETH:"0x7ceB23fD6bC0adD59E62ac25578270cFf1b9f619"}},
+ 42161:{n:"Arbitrum",x:"https://arbiscan.io",swap:"",rpc:"",wrap:{s:"WETH",n:"ETH",a:"0x82aF49447D8a07e3bd95BD0d56f35241523fBab1"},stable:["USDC","USDT"],t:{USDC:"0xaf88d065e77c8cC2239327C5EDb3A432268e5831",USDT:"0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9",WETH:"0x82aF49447D8a07e3bd95BD0d56f35241523fBab1"}},
+ 8453:{n:"Base",x:"https://basescan.org",swap:"",rpc:"",wrap:{s:"WETH",n:"ETH",a:"0x4200000000000000000000000000000000000006"},stable:["USDC"],t:{USDC:"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",WETH:"0x4200000000000000000000000000000000000006"}},
+ 10:{n:"Optimism",x:"https://optimistic.etherscan.io",swap:"",rpc:"",wrap:{s:"WETH",n:"ETH",a:"0x4200000000000000000000000000000000000006"},stable:["USDC","USDT"],t:{USDC:"0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85",USDT:"0x94b008aA00579c1307B0EF2c499aD98a8ce58e58",WETH:"0x4200000000000000000000000000000000000006"}},
+ 4663:{n:"Robinhood Chain",x:"https://robinhoodchain.blockscout.com",logo:"robinhood.png.jpg",swap:"0xa89c89134efc0dc264ed9383b851b7a513a4b1c5",rpc:"",add:{rpc:"https://rpc.mainnet.chain.robinhood.com",cur:{name:"Ether",symbol:"ETH",decimals:18}},stable:["USDC","USDG"],t:{USDC:"0x80e0e24718dbFcad49ECAA6F1e6C89A190586cA8",USDG:"0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168"}},
+ 97:{n:"BNB Testnet (test only)",x:"https://testnet.bscscan.com",swap:"0x75cc37b8deb9ddfcc88a635df12f063e48b13adb",rpc:"https://bsc-testnet-rpc.publicnode.com",wrap:{s:"WBNB",n:"tBNB",a:"0xae13d989daC2f0dEbFf460aC112a837C89BAa7cd"},stable:["tUSD"],t:{tUSD:"0x1efcbd823c8b75b1d319f876e753fe0c2c92a63b",tAXN:"0x9de8a1f71d7d470fa82befd993cb6d99694663d3"},faucet:["tUSD","tAXN"]},
+};
+
+// Public token lists (standard Token Lists format: { tokens:[{chainId,address,symbol,name,decimals}] }).
+// They only power SEARCH. Any ERC-20 on the chain works by pasting its address. Add or remove list URLs freely.
+// Lists are fetched by the user's browser; if one fails to load, search just has fewer results.
+const TOKEN_LISTS=["https://tokens.uniswap.org","https://tokens.pancakeswap.finance/pancakeswap-extended.json"];
+
+// SECURITY: the page only talks to the swap contract set in CHAINS[...].swap. A link can never choose the contract.
+// Leave false in production. Set true only when testing with a contract that isn't in CHAINS yet.
+const ALLOW_CUSTOM_CONTRACT=false;
+// Feedback form. It sends messages to the site owner's inbox through Web3Forms (web3forms.com).
+// Paste the access key you receive by email here. The key is public by design and does not reveal the email address.
+// While it is empty, the feedback section is hidden.
+const FEEDBACK_KEY="";
+const MAX_FEE_UI=100n; // matches MAX_FEE_BPS in the contract (1% per side)
+const ceilF=(a,b)=>(a*BigInt(b)+9999n)/10000n; // fee rounds up, same as the contract
+
+// ───────── helpers ─────────
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const LS={get(k,d){try{const v=JSON.parse(localStorage.getItem(k));return v==null?d:v}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+const say=(m,c="")=>{$("st").className=c;$("st").textContent=m};
+(function initFeedback(){
+  if(!/^[0-9a-fA-F-]{20,64}$/.test(FEEDBACK_KEY||"")){document.body.classList.add("nofb");return}
+  $("fbk").hidden=false;
+  document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest(".fbgo");if(b)$("fbk").scrollIntoView({behavior:"smooth",block:"center"})});
+  const res=(t,c)=>{const r=$("fbRes");r.textContent=t;r.className="h "+(c||"")};
+  $("fbForm").addEventListener("submit",async e=>{
+    e.preventDefault();
+    const msg=$("fbMsg").value.trim(),mail=$("fbMail").value.trim();
+    if($("fbBot").checked){res("Thank you. Your feedback was sent.","fbok");return}
+    if(msg.length<5){res("Please write a few words of feedback first.","fbbad");return}
+    if(mail&&!/^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/.test(mail)){res("That email address does not look right. Fix it or leave it empty.","fbbad");return}
+    const btn=$("fbSend");btn.disabled=true;res("Sending…","");
+    try{
+      const net=(typeof chainId!=="undefined"&&CHAINS[chainId])?CHAINS[chainId].n:"unknown";
+      const r=await fetch("https://api.web3forms.com/submit",{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},
+        body:JSON.stringify({access_key:FEEDBACK_KEY,subject:"OneMinutesDex feedback",from_name:"OneMinutesDex site",message:msg+"\n\nNetwork selected: "+net,...(mail?{email:mail}:{})})});
+      const j=await r.json().catch(()=>({}));
+      if(r.ok&&j.success){$("fbMsg").value="";$("fbMail").value="";res("Thank you. Your feedback was sent.","fbok")}
+      else res("Sorry, we could not send that. Please try again later.","fbbad");
+    }catch{res("Sorry, we could not send that. Check your connection and try again.","fbbad")}
+    btn.disabled=false;
+  });
+})();
+const ZERO=ethers.ZeroAddress;
+const ERC20=["function decimals() view returns(uint8)","function symbol() view returns(string)","function allowance(address,address) view returns(uint256)","function approve(address,uint256) returns(bool)","function balanceOf(address) view returns(uint256)"];
+const OT="(uint256 nonce,uint256 expiry,address maker,address makerToken,uint256 makerAmount,address taker,address takerToken,uint256 takerAmount,uint256 maxFeeBps,uint256 minReceive)";
+const SWAP=["event Swap(address indexed maker,address indexed taker,uint256 indexed nonce,address makerToken,uint256 makerFill,address takerToken,uint256 takerFill,uint256 fee,address feeToken)",`function swap(${OT} o,bytes sig,uint256 minTakerReceive)`,`function check(${OT} o,bytes sig) view returns(bool valid,uint256 remaining)`,"function orderState(address maker,uint256 nonce) view returns(uint256 filledAmount,bool cancelled,bool rejected)",`function reject(${OT} o,bytes sig)`,"function cancel(uint256[] nonces)","function currentFee() view returns(uint256)","function isStable(address) view returns(bool)","function paused() view returns(bool)","error ReceivedTooLittle()","error OrderClosed()","error SwapsPaused()","error FeeAboveMakerLimit()","error Expired()","error NotTaker()","error InvalidOrder()","error NoStablecoin()","error BadSignature()","error TransferFailed()"];
+const TYPES={Order:[["nonce","uint256"],["expiry","uint256"],["maker","address"],["makerToken","address"],["makerAmount","uint256"],["taker","address"],["takerToken","address"],["takerAmount","uint256"],["maxFeeBps","uint256"],["minReceive","uint256"]].map(([name,type])=>({name,type}))};
+
+let locked=false,chainId=null,signer=null,me=null,loaded=null,mode="sell",lastNotice=null,nt_t,rp=null,ntOpened=false,step=1,tmRole="token",tmSeq=0,listsReady=false;
+const tcache=new Map();
+
+function reader(){
+  if(rp&&rp._cid===chainId)return rp;
+  const c=CHAINS[chainId];
+  if(c&&c.rpc)rp=new ethers.JsonRpcProvider(c.rpc);
+  else if(window.ethereum)rp=new ethers.BrowserProvider(window.ethereum);
+  else throw new Error("Open this page in a wallet browser (MetaMask, Rabby, Trust…).");
+  rp._cid=chainId;return rp;
+}
+function swapC(addr,runner){return new ethers.Contract(addr,SWAP,runner||reader())}
+function caddr(){const c=CHAINS[chainId],cfg=c&&c.swap;if(cfg)return cfg;if(ALLOW_CUSTOM_CONTRACT){const a=$("ca").value.trim();if(ethers.isAddress(a))return a;throw new Error("Enter the swap contract address")}throw new Error("This network isn't set up yet: no swap contract is configured for it.")}
+function trusted(p){if(ALLOW_CUSTOM_CONTRACT)return ethers.isAddress(p.c);const c=CHAINS[p.i];return !!(c&&c.swap&&String(p.c).toLowerCase()===c.swap.toLowerCase())}
+async function tok(a){
+  const k=chainId+":"+a.toLowerCase();if(tcache.has(k))return tcache.get(k);
+  const t=new ethers.Contract(a,ERC20,reader());
+  const [d,s]=await Promise.all([t.decimals(),t.symbol().catch(()=>"TOKEN")]);
+  const r={d:Number(d),s:String(s).slice(0,24)};tcache.set(k,r);return r;
+}
+function risk(a,sym){
+  const c=CHAINS[chainId];
+  if(!c)return{lv:"warn",m:"⚠ Unverified token (no verified list for this network). Check the address on a block explorer."};
+  const al=a.toLowerCase();
+  for(const [k,v] of Object.entries(c.t))if(v.toLowerCase()===al)return{lv:"ok",m:"✓ Verified: "+k};
+  const u=String(sym).toUpperCase();
+  const clash=Object.keys(c.t).find(k=>k.toUpperCase()===u||"W"+k.toUpperCase()===u||k.toUpperCase()==="W"+u);
+  if(clash)return{lv:"danger",m:"⛔ DANGER: this token calls itself "+sym+" but is NOT the verified "+clash+" on this network. Probably a fake."};
+  const L=tmap.get(al);
+  if(L)return{lv:"listed",m:"Found on a public token list as \""+L.n+"\". Lists can contain look-alikes, so still check the address from the project's official source."};
+  return{lv:"warn",m:"⚠ Unverified token. Anyone can create a token with any name. Confirm the address from the project's official source."};
+}
+// A signed order stays valid until it is filled, cancelled ON-CHAIN or expired. Revoking an approval only pauses it:
+// the next approval of the same token makes it fillable again at its OLD price. So we find such orders and ask: keep or cancel?
+// (Only orders created in this browser are known to the page.)
+async function openOrdersFor(tokenAddr,spender,skip){
+  const now=Math.floor(Date.now()/1000),eq=(x,y)=>String(x).toLowerCase()===String(y).toLowerCase();
+  const c=LS.get("orders",[]).filter(p=>p&&p.o&&p.i===chainId&&trusted(p)&&eq(p.c,spender)&&eq(p.o.maker,me)&&eq(p.o.makerToken,tokenAddr)&&Number(p.o.expiry)>=now&&String(p.o.nonce)!==String(skip));
+  const r=await Promise.all(c.map(async p=>{try{const s=await swapC(p.c).orderState(p.o.maker,p.o.nonce);return s[0]===0n&&!s[1]&&!s[2]}catch{return true}})); // can't tell: treat as open
+  return c.filter((p,i)=>r[i]);
+}
+async function cancelMany(list,spender){
+  say("Confirm the cancel in your wallet…");
+  const tx=await swapC(spender,signer).cancel(list.map(p=>p.o.nonce));say("Cancelling… "+tx.hash);await tx.wait();
+}
+const sameA=(x,y)=>String(x).toLowerCase()===String(y).toLowerCase();
+// Small pop-up with real button names. Resolves to the pressed button's value, or null if closed.
+function ask(title,text,cards,buttons){
+  return new Promise(res=>{
+    const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+    const m=el("div","modal"),s=el("div","sheet"),b=el("div","askb");m.id="askM";m.setAttribute("role","dialog");m.setAttribute("aria-modal","true");m.setAttribute("aria-label",title);
+    const before=document.activeElement;
+    const done=v=>{document.removeEventListener("keydown",key,true);m.remove();try{before&&before.focus()}catch{}res(v)};
+    const key=e=>{if(e.key==="Escape"){e.stopPropagation();done(null)}};
+    b.append(el("h2","",title));for(const t of [].concat(text))b.append(el("p",t.c||"",t.c?t.t:t));
+    for(const c of cards){const d=el("div","ob");d.append(el("div","askt",c.head));for(const l of c.lines)d.append(el("div","h",l));b.append(d)}
+    const f=el("div","askf");for(const [v,label,cls] of buttons){const k=el("button",cls||"",label);k.type="button";k.onclick=()=>done(v);f.append(k)}
+    s.append(b,f);m.append(s);m.onclick=e=>{if(e.target===m)done(null)};document.addEventListener("keydown",key,true);document.body.append(m);f.firstChild.focus();
+  });
+}
+async function orderCard(o,name){
+  const [m,t]=await Promise.all([tok(o.makerToken),tok(o.takerToken)]);
+  const c=CHAINS[chainId],giveSt=!!c&&c.stable.some(k=>sameA(c.t[k],o.makerToken)); // price is always "stablecoin per token"
+  const g=Number(fmt(o.makerAmount,m.d)),r=Number(fmt(o.takerAmount,t.d)),pr=giveSt?g/r:r/g;
+  const price="Price: 1 "+(giveSt?t.s:m.s)+" = "+pr.toPrecision(6).replace(/(\.\d*?)0+$/,"$1").replace(/\.$/,"")+" "+(giveSt?m.s:t.s);
+  return{head:name+": give "+fmt(o.makerAmount,m.d)+" "+m.s+" for "+fmt(o.takerAmount,t.d)+" "+t.s,lines:[price,...(o.expiry?["Expires "+new Date(Number(o.expiry)*1000).toLocaleString()]:[])]};
+}
+// What one open order can take from the maker's wallet at most: the amount, plus the fee at its signed limit if it gives the stablecoin.
+const orderNeed=(o,stable)=>BigInt(o.makerAmount)+(stable?ceilF(BigInt(o.makerAmount),o.maxFeeBps):0n);
+// Approves enough for this order AND for every other open order that gives the same token, so filling one never breaks another.
+// `next` is the order being created (left out when filling someone else's order).
+async function ensureAllowance(tokenAddr,spender,need,label,next){
+  const t=new ethers.Contract(tokenAddr,ERC20,signer);
+  const [cur,bal,stable,info,old]=await Promise.all([t.allowance(me,spender),t.balanceOf(me),swapC(spender).isStable(tokenAddr),tok(tokenAddr),openOrdersFor(tokenAddr,spender)]);
+  let total=need+old.reduce((s,p)=>s+orderNeed(p.o,stable),0n);
+  if(old.length&&(cur<total||bal<total)){
+    const one=old.length===1,amt=v=>fmt(v,info.d)+" "+info.s,cards=[];
+    for(let i=0;i<old.length;i++)cards.push(await orderCard(old[i].o,one?"Open order":"Open order "+(i+1)));
+    if(next)cards.push(await orderCard(next,"New order"));
+    const text=["You already have "+(one?"an open order":old.length+" open orders")+" giving "+info.s+". Keep "+(one?"it":"them")+" if you still want "+(one?"that trade":"those trades")+" at the price shown.","Keeping "+(one?"it":"them")+" means approving "+amt(total)+" in total, including fees."];
+    if(bal<total)text.push({c:"wn",t:"Your balance is "+amt(bal)+". That does not cover everything, so the last one to be filled will fail until you add more."});
+    const v=await ask("Keep your open order"+(one?"":"s")+"?",text,cards,[["keep",one&&next?"Keep both orders":one?"Keep my order":"Keep all orders"],["cancel",one?"Cancel the old order first":"Cancel the "+old.length+" old orders first","g"],[null,"Stop","g"]]);
+    if(!v)throw new Error("Stopped. Nothing was changed.");
+    if(v==="cancel"){await cancelMany(old,spender);total=need}
+  }
+  if(cur>=total)return;
+  if(cur>0n){say("Resetting the old "+label+" approval first (some tokens, like USDT, require this)…");await (await t.approve(spender,0n)).wait()}
+  say("Approve "+label+" in your wallet…");await (await t.approve(spender,total)).wait();
+}
+function friendly(e){
+  const n=e.revert&&e.revert.name;
+  const M={ReceivedTooLittle:"Stopped: one side would have received less than agreed (a token probably takes its own fee on every transfer). Nothing moved. If you accept receiving less, tick the transfer-fee box and set the %.",
+    OrderClosed:"This order was already filled or cancelled (for open orders, a bot may have filled it first).",SwapsPaused:"New swaps are paused on this network right now.",
+    FeeAboveMakerLimit:"The platform fee is now higher than the maker agreed to. The maker must sign a new order.",Expired:"This order has expired.",NotTaker:"This order is locked to a different wallet.",
+    NoStablecoin:"One token in the pair must be an accepted stablecoin, and this one no longer is.",BadSignature:"The order's signature is invalid.",
+    TransferFailed:"A token transfer would fail. Check balances and approvals (the maker may have moved their tokens), or the token may be blocking transfers."};
+  return (n&&M[n])||e.shortMessage||e.message;
+}
+function tokLink(a){const x=CHAINS[chainId]&&CHAINS[chainId].x;return x?`<a href="${x}/token/${esc(a)}" target="_blank" rel="noopener noreferrer">view on explorer</a>`:""}
+const short=a=>a.slice(0,6)+"…"+a.slice(-4);
+const fmt=(v,d)=>{const s=ethers.formatUnits(v,d);return s.includes(".")?s.replace(/\.?0+$/,""):s};
+
+// ───────── logos + saved tokens ─────────
+// Logos come from untrusted lists. Only https (or ipfs via a public gateway) is used, no referrer is sent,
+// and a logo NEVER counts as proof: anyone can copy a real token's logo onto a fake token.
+function logoUrl(u){
+  if(typeof u!=="string")return"";
+  if(u.startsWith("ipfs://"))u="https://ipfs.io/ipfs/"+u.slice(7).replace(/^ipfs\//,"");
+  try{const x=new URL(u);return x.protocol==="https:"?x.href:""}catch{return""}
+}
+function logoEl(url,sym,addr){
+  const col=parseInt((addr||"0x0").slice(2,8),16)%360;
+  const mk=()=>{const d=document.createElement("span");d.className="lg";d.style.background="hsl("+col+",55%,42%)";d.textContent=(sym||"?").slice(0,1).toUpperCase();return d};
+  if(!url)return mk();
+  const i=document.createElement("img");i.className="lg";i.alt="";i.loading="lazy";i.referrerPolicy="no-referrer";i.decoding="async";
+  i.onerror=()=>i.replaceWith(mk());i.src=url;return i;
+}
+const ctKey=()=>"ct:"+chainId;
+const getSaved=()=>{const v=LS.get(ctKey(),[]);return Array.isArray(v)?v.filter(x=>x&&ethers.isAddress(x.a)).map(x=>({a:ethers.getAddress(x.a),s:String(x.s||"?").slice(0,20),n:String(x.n||"").slice(0,40)})):[]};
+const isSaved=a=>getSaved().some(x=>x.a.toLowerCase()===a.toLowerCase());
+function putSaved(l){LS.set(ctKey(),l.slice(0,100))}
+const LOGO_BASE="https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/ethereum/assets/",STABLE_LOGO={USDC:LOGO_BASE+"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48/logo.png",USDT:LOGO_BASE+"0xdAC17F958D2ee523a2206206994597C13D831ec7/logo.png"};
+function logoFor(a){const c=CHAINS[chainId],k=c&&Object.keys(c.t).find(k=>c.t[k].toLowerCase()===a.toLowerCase());if(k&&STABLE_LOGO[k])return STABLE_LOGO[k];const e=tmap.get(a.toLowerCase());return e?e.l:""}
+async function tokName(a){try{return String(await new ethers.Contract(a,["function name() view returns(string)"],reader()).name()).slice(0,40)}catch{return""}}
+function removeImport(a){
+  putSaved(getSaved().filter(x=>x.a.toLowerCase()!==a.toLowerCase()));
+  say("Removed from your imported tokens.","");refreshImpUI();
+}
+function refreshImpUI(){
+  document.querySelectorAll(".impbtn").forEach(b=>{b.textContent=isSaved(b.dataset.a)?"Remove import":"Import"});
+  if(!$("tm").hidden)renderTM();
+  const a=$("tkTok").value.trim();if(ethers.isAddress(a))describe("tkTok","tkInfo","token",true);
+}
+// Import review: show the token's details first, and only import after the user confirms they checked the address.
+async function openImport(a,hostId){
+  const host=$(hostId);host.style.display="block";host.innerHTML='<div class="h">Loading token details…</div>';if(hostId==="timp")$("tres").style.display="none";
+  let t;try{a=ethers.getAddress(a);t=await tok(a)}catch{host.innerHTML='<div class="impcard er">That address is not a valid token on this network, so it cannot be imported.</div>';return}
+  await Promise.race([ensureLists().catch(()=>{}),new Promise(r=>setTimeout(r,2500))]);
+  const L=tmap.get(a.toLowerCase()),name=(L&&L.n)||await tokName(a),r=risk(a,t.s),bad=r.lv==="danger";
+  host.innerHTML=`<div class="impcard"><div class="hd"></div>
+    <div class="kv"><span>Name</span><span>${esc(name||"(none)")}</span></div>
+    <div class="kv"><span>Symbol</span><span>${esc(t.s)}</span></div>
+    <div class="kv"><span>Decimals</span><span>${esc(String(t.d))}</span></div>
+    <div class="kv"><span>Address</span><span><code>${esc(a)}</code> ${tokLink(a)}</span></div>
+    <div class="kv"><span>Source</span><span>${L?"On a public token list":"Not on any token list"}</span></div>
+    <div class="${bad?"er":"wn"}" style="font-size:13px;margin-top:8px">${esc(r.m)}</div>
+    ${bad?"":`<label class="chk"><input type="checkbox" class="impack"><span>I checked this token's address on a block explorer and it is the right token.</span></label>`}
+    <div class="acts">${bad?"":`<button type="button" class="impok" disabled>Import token</button>`}<button type="button" class="g impno">${bad?"Close":"Cancel"}</button></div></div>`;
+  const hd=host.querySelector(".hd"),b=document.createElement("b");b.textContent=t.s;hd.append(logoEl(L?L.l:"",t.s,a),b);
+  const ack=host.querySelector(".impack"),ok=host.querySelector(".impok");
+  if(ack)ack.onchange=()=>{ok.disabled=!ack.checked};
+  host.querySelector(".impno").onclick=()=>{host.style.display="none";host.innerHTML="";if(hostId==="timp")$("tres").style.display=""};
+  if(ok)ok.onclick=()=>{
+    const l=getSaved().filter(x=>x.a.toLowerCase()!==a.toLowerCase());l.unshift({a,s:t.s,n:name});putSaved(l);
+    host.style.display="none";host.innerHTML="";
+    if(hostId==="timp")pickToken("token",a);
+    say("Imported "+t.s+" on this device. It is still unverified, so always check the address. You can remove it any time from Imported tokens.","");
+    refreshImpUI();
+  };
+  host.scrollIntoView({block:"nearest",behavior:"smooth"});
+}
+$("det").addEventListener("click",e=>{const b=e.target.closest(".impbtn");if(!b)return;const a=b.dataset.a;if(isSaved(a))removeImport(a);else openImport(a,"impF")});
+
+// ───────── token search (public lists) ─────────
+let tmap=new Map(),tlist=[];const rawLists=new Map();
+let listsP=null;function ensureLists(){if(!listsP)listsP=loadLists();return listsP}
+async function loadLists(){
+  const id=chainId;tmap=new Map();tlist=[];if(!id)return;
+  await Promise.all(TOKEN_LISTS.map(async u=>{
+    try{
+      if(!rawLists.has(u))rawLists.set(u,(await (await fetch(u)).json()).tokens||[]);
+      for(const t of rawLists.get(u)){
+        if(Number(t.chainId)!==id||!ethers.isAddress(t.address))continue;
+        const a=ethers.getAddress(t.address).toLowerCase();if(tmap.has(a))continue;
+        const e={a:ethers.getAddress(t.address),s:String(t.symbol||"").slice(0,20),n:String(t.name||"").slice(0,40),l:logoUrl(t.logoURI)};
+        tmap.set(a,e);tlist.push(e);
+      }
+    }catch{}
+  }));
+  listsReady=true;
+}
+
+
+// ───────── wallet / chain ─────────
+const netRank=id=>{const i=[1,56,137,42161,8453,10,97].indexOf(Number(id));return i<0?99:i};
+const netList=()=>Object.entries(CHAINS).sort((a,b)=>netRank(a[0])-netRank(b[0]));
+const CHAIN_SLUG={1:"ethereum",56:"smartchain",97:"smartchain",137:"polygon",42161:"arbitrum",8453:"base",10:"optimism"};
+function chainLogoEl(id){
+  const slug=CHAIN_SLUG[id],c=CHAINS[id];
+  const url=(c&&c.logo)?c.logo:(slug?"https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/"+slug+"/info/logo.png":"");
+  return logoEl(url,c?c.n:"?","0x"+((Number(id)*2654435761)%16777216).toString(16).padStart(6,"0"));
+}
+function netInto(el,id){
+  const c=CHAINS[id];el.textContent="";
+  const w=document.createElement("span");w.className="nl";
+  if(c)w.append(chainLogoEl(id));
+  w.append(document.createTextNode(c?c.n:"Not supported yet"));el.append(w);
+}
+function renderNet(){
+  const btn=$("netBtn"),menu=$("netMenu"),c=CHAINS[chainId];
+  btn.textContent="";
+  if(c)btn.append(chainLogoEl(chainId));
+  const nm=document.createElement("span");nm.className="nn";nm.textContent=c?c.n:(chainId?"Other network":"Select network");btn.append(nm);
+  const ch=document.createElement("span");ch.className="chev";ch.innerHTML='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';btn.append(ch);
+  menu.textContent="";
+  netList().forEach(([id,cc])=>{
+    const b=document.createElement("button");b.type="button";b.dataset.id=id;b.setAttribute("role","option");
+    const on=Number(id)===chainId;b.setAttribute("aria-selected",on?"true":"false");
+    b.append(chainLogoEl(id));const t=document.createElement("span");t.textContent=cc.n;b.append(t);
+    if(on){const k=document.createElement("span");k.className="ck";k.innerHTML='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg>';b.append(k)}
+    menu.append(b);
+  });
+}
+function closeNet(){$("netMenu").hidden=true;$("netBtn").setAttribute("aria-expanded","false")}
+function fillChainSel(){
+  $("chainSel").innerHTML=netList().map(([id,c])=>`<option value="${id}">${esc(c.n)}</option>`).join("")+`<option value="other">Other network</option>`;
+  $("chainSel").value=CHAINS[chainId]?String(chainId):"other";
+  renderNet();
+}
+async function switchChain(id){
+  if(!window.ethereum)throw new Error("No wallet found. Open this page in a wallet browser.");
+  const hex="0x"+Number(id).toString(16),c=CHAINS[id];
+  try{await window.ethereum.request({method:"wallet_switchEthereumChain",params:[{chainId:hex}]})}
+  catch(e){
+    if(!(c&&c.add)||!(e&&(e.code===4902||e.code===-32603||/unrecognized|not added|add/i.test(String(e.message||"")))))throw e;
+    await window.ethereum.request({method:"wallet_addEthereumChain",params:[{chainId:hex,chainName:c.n,rpcUrls:[c.add.rpc],nativeCurrency:c.add.cur,blockExplorerUrls:[c.x]}]});
+  }
+}
+function onChain(id){
+  chainId=Number(id);rp=null;fillChainSel();
+  const c=CHAINS[chainId];
+  if(/isn't set up yet/.test($("st").textContent))say("");
+  $("ca").value=(c&&c.swap)||"";
+  listsP=null;listsReady=false;$("ca").readOnly=!ALLOW_CUSTOM_CONTRACT;
+  $("fc2").style.display=(c&&c.faucet)?"block":"none";
+  $("wr").style.display=(c&&c.wrap&&c.swap)?"block":"none";if(c&&c.wrap)$("wrS").textContent=c.wrap.n+" ↔ "+c.wrap.s;
+  if(!(c&&c.swap)&&!ALLOW_CUSTOM_CONTRACT)say("This network isn't set up yet: no swap contract is configured for it.","wn");
+  ["tkTok","stTok"].forEach(i=>{$(i).value="";});["tkInfo","stInfo"].forEach(i=>{$(i).textContent="";delete $(i).dataset.ok});closeTM();
+  netInto($("tNet"),chainId);$("tFee").textContent="Shown in the next step";
+  if(c&&c.stable.length){$("stTok").value=c.t[c.stable[0]];describe("stTok","stInfo","stable",true)} // first accepted stablecoin is pre-selected
+  setChip("token");setChip("stable");goStep(1);
+  notice();
+  if(loaded)openFill(loaded);
+  if(tab==="mine")loadMine();
+}
+async function connect(){
+  if(!window.ethereum)throw new Error("No wallet found. Open this page in a wallet browser (MetaMask, Rabby, Trust…).");
+  const bp=new ethers.BrowserProvider(window.ethereum);
+  await bp.send("eth_requestAccounts",[]);
+  signer=await bp.getSigner();me=await signer.getAddress();
+  const n=Number((await bp.getNetwork()).chainId);
+  if(n!==chainId)onChain(n);
+  walletUI();
+  return n;
+}
+$("fau").onclick=async()=>{
+  try{
+    await connect();const c=CHAINS[chainId];
+    if(!(c&&c.faucet))throw new Error("There is no test faucet on this network.");
+    for(const k of c.faucet){
+      say("Confirm the "+k+" faucet in your wallet…");
+      const t=new ethers.Contract(c.t[k],["function faucet()"],signer);
+      await (await t.faucet()).wait();
+    }
+    say("Done. You received 10,000 of each test token.","ok");
+    if($("tkTok").value)describe("tkTok","tkInfo","token",true);
+  }catch(e){say(friendly(e),"er")}
+};
+$("conn").onclick=async()=>{try{await connect();say("Connected","ok");wrapBal()}catch(e){say(e.message,"er")}};
+$("netBtn").onclick=e=>{e.stopPropagation();const m=$("netMenu");const open=m.hidden;m.hidden=!open;$("netBtn").setAttribute("aria-expanded",open?"true":"false")};
+$("netMenu").onclick=e=>{const b=e.target.closest("button[data-id]");if(!b)return;closeNet();const sel=$("chainSel");if(sel.value===b.dataset.id)return;sel.value=b.dataset.id;sel.dispatchEvent(new Event("change"))};
+document.addEventListener("click",e=>{if(!e.target.closest(".netw"))closeNet()});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")closeNet()});
+$("chainSel").onchange=async e=>{if(e.target.value==="other")return;try{await switchChain(e.target.value)}catch(err){say(err.shortMessage||err.message,"er");fillChainSel()}};
+
+// ───────── tabs ─────────
+let tab="create";
+document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{
+  tab=b.dataset.tab;$("ttl").textContent=tab==="mine"?"My orders":"Create order";
+  document.querySelectorAll(".tabs button").forEach(x=>x.classList.toggle("on",x===b));
+  ["create","mine"].forEach(t=>$("p-"+t).style.display=t===tab?"block":"none");
+  if(tab==="mine")loadMine();
+});
+
+// ───────── create order ─────────
+function setLock(l){
+  locked=l;$("lk-open").classList.toggle("on",!l);$("lk-wallet").classList.toggle("on",l);
+  $("lkw").style.display=l?"block":"none";
+  $("lkh").textContent=l?"Nobody else can fill this order, even if they get the link. The contract rejects every other wallet, so bots can't copy it. That wallet can also reject the order, which closes it for good.":"Whoever gets the link can fill it. Not recommended for valuable deals (see the warning below).";
+  notice();
+}
+function setMode(m){
+  mode=m;$("m-sell").classList.toggle("on",m==="sell");$("m-buy").classList.toggle("on",m==="buy");
+  $("blkTok").style.order=m==="sell"?0:1;$("blkSt").style.order=m==="sell"?1:0;
+  $("lbTok").textContent=m==="sell"?"You give · token":"You get · token";
+  $("lbSt").textContent=m==="sell"?"You get · stablecoin":"You give · stablecoin";
+  notice();
+}
+async function describe(inp,out,role,force){
+  const a=$(inp).value.trim(),o=$(out);
+  if(!force&&ethers.isAddress(a)&&o.dataset.ok==="1"&&o.dataset.a===a.toLowerCase())return;
+  delete o.dataset.ok;o.className="sinfo";o.textContent="";
+  if(!ethers.isAddress(a))return;
+  try{
+    const t=await tok(a);let txt=t.s+" · "+t.d+" decimals",cls="sinfo";
+    if(me){try{txt+=" · your balance: "+fmt(await new ethers.Contract(a,ERC20,reader()).balanceOf(me),t.d)}catch{}}
+    if(role==="stable"){
+      let ok=false,known=ethers.isAddress($("ca").value.trim());if(known){try{ok=await swapC(caddr()).isStable(a)}catch{}}
+      if(!known)txt+=" · enter the contract address to verify it is an accepted stablecoin";else txt+=ok?" · ✓ accepted stablecoin on this network":" · ✗ not an accepted stablecoin on this network";cls="sinfo "+(!known?"":ok?"ok":"er");
+    }else{await ensureLists();const r=risk(a,t.s);txt+=" · "+r.m;cls="sinfo "+(r.lv==="danger"?"er":r.lv==="ok"?"ok":"wn")}
+    if(isSaved(a))txt+=" · ★ imported by you";
+    o.className=cls;o.textContent="";
+    if(role!=="stable"){await ensureLists();o.append(logoEl(logoFor(a),t.s,a))}
+    o.append(document.createTextNode(txt));
+    if(role!=="stable"){
+      const rk=risk(a,t.s);
+      if(rk.lv!=="ok"&&rk.lv!=="danger"){
+        const bt=document.createElement("button");bt.type="button";bt.className="g sm impbtn";bt.dataset.a=a;bt.textContent=isSaved(a)?"Remove import":"Import";
+        bt.onclick=()=>isSaved(a)?removeImport(a):openImport(a,"imp");o.append(" ",bt);
+      }
+    }
+    o.dataset.a=a.toLowerCase();o.dataset.ok="1";setChip(role==="stable"?"stable":"token");
+  }catch{o.className="sinfo er";o.textContent="Not a valid token on this network"}
+}
+$("hi").onchange=notice;
+$("lk-open").onclick=()=>setLock(false);$("lk-wallet").onclick=()=>setLock(true);
+$("m-sell").onclick=()=>setMode("sell");$("m-buy").onclick=()=>setMode("buy");
+$("tkTok").addEventListener("change",()=>describe("tkTok","tkInfo","token"));
+$("stTok").addEventListener("change",()=>describe("stTok","stInfo","stable"));
+
+let ntSeq=0;
+async function notice(){
+  const seq=++ntSeq;
+  $("ack").checked=false;$("ack2").checked=false;$("ack").disabled=true;$("ackHint").style.display="";ntOpened=false;lastNotice=null;$("risk").style.display="none";
+  const box=$("nt"),T=$("tkTok").value.trim(),S=$("stTok").value.trim(),ca=$("ca").value.trim();
+  if(!window.ethereum||![ca,T,S].every(ethers.isAddress)||!(parseFloat($("tkAmt").value)>0)||!(parseFloat($("stAmt").value)>0)){box.style.display="none";$("pr").textContent="";return}
+  try{
+    const sw=swapC(ca);
+    const [tt,st,okS,bps]=await Promise.all([tok(T),tok(S),sw.isStable(S),sw.currentFee()]);
+    if(seq!==ntSeq)return; // the form changed while this was loading
+    if(!okS){lastNotice={err:"That stablecoin is not accepted on this network's contract."};box.innerHTML="<b>Not allowed:</b> the stablecoin side must be one of the stablecoins accepted on this network.";box.style.display="block";return}
+    const tA=ethers.parseUnits($("tkAmt").value.trim(),tt.d),sA=ethers.parseUnits($("stAmt").value.trim(),st.d);
+    const sell=mode==="sell";const capBps=($("hi").checked&&MAX_FEE_UI>bps)?MAX_FEE_UI:bps;const pct=Number(bps)/100,pctCap=Number(capBps)/100;
+    $("pr").textContent="1 "+tt.s+" = "+(parseFloat($("stAmt").value)/parseFloat($("tkAmt").value)).toPrecision(6).replace(/\.?0+$/,"")+" "+st.s;
+    $("tFee").textContent=pct+"% per side, paid in stablecoin ("+pct*2+"% in total)";
+    const half=ceilF(sA,bps),halfW=ceilF(sA,capBps),fee=sell?0n:halfW; // fee = extra the maker must approve on top
+    const SY=esc(st.s),TS=esc(tt.s);
+    const recv=sell?st:tt;let minRecv=sell?sA-halfW:tA;
+    // Short version (always visible) + full version (behind "read more"). Opening the full notice is required before ticking the box.
+    let sum=`The platform charges <b>${pct}%</b> to each side, always in stablecoin (${SY}), <b>${pct*2}% in total</b>. The token side pays no fee. `;
+    let more="";
+    if(sell){
+      sum+=`You give ${esc(fmt(tA,tt.d))} ${TS} and <b>receive ${esc(fmt(sA-half,st.d))} ${SY}</b>: the agreed ${esc(fmt(sA,st.d))} minus your ${pct}% (${esc(fmt(half,st.d))}).`;
+      more+=`<p style="margin:0 0 10px">The taker pays ${esc(fmt(sA,st.d))} ${SY} <b>plus their ${pct}% (${esc(fmt(half,st.d))} ${SY})</b>, so ${esc(fmt(sA+half,st.d))} ${SY} leaves their wallet.</p>`;
+    }else{
+      sum+=`<b>${esc(fmt(sA+half,st.d))} ${SY} leaves your wallet</b>: the agreed ${esc(fmt(sA,st.d))} plus your ${pct}% (${esc(fmt(half,st.d))}). You receive the full ${esc(fmt(tA,tt.d))} ${TS}.`;
+      more+=`<p style="margin:0 0 10px">The taker receives ${esc(fmt(sA-half,st.d))} ${SY}: the agreed amount minus their ${pct}%.</p>`;
+    }
+    more+=`<p style="margin:0 0 10px">You will receive at least <b>${esc(fmt(minRecv,recv.d))} ${esc(recv.s)}</b>. If you would receive less, the swap fails and nothing moves.</p>`;
+    more+=`<p style="margin:0 0 10px;color:var(--mut);font-size:13.5px">Your order is signed with a fee limit of ${pctCap}%, so it can never cost you more.${capBps>bps?" Worst case at that limit: "+(sell?"you receive at least the amount above.":"up to "+esc(fmt(sA+halfW,st.d))+" "+SY+" leaves your wallet."):""} Fee increases are announced 3 days before they apply.</p>`;
+    more+=`<div style="margin-top:6px"><b>Check the addresses before you agree:</b><br>Token: <b>${TS}</b><br><code>${esc(T)}</code> ${tokLink(T)}<br>Stablecoin: <b>${SY}</b><br><code>${esc(S)}</code> ${tokLink(S)}</div>`;
+    if(!locked)more+=`<div class="wn" style="margin-top:10px;font-size:13.5px">Anyone with the link can fill this order. When someone fills it, their transaction waits in a public queue where a bot can copy it and get in first, so the bot takes the deal and the real buyer's transaction fails. For a valuable deal, choose "Only one wallet" on the previous step.</div>`;
+    await ensureLists();if(seq!==ntSeq)return;const r=risk(T,tt.s);
+    $("risk").style.display="block";$("risktxt").textContent=r.lv==="danger"?"I understand this token may be a FAKE copy of a known token, and I have checked its address myself.":r.lv==="warn"||r.lv==="listed"?"I have checked this token's address myself and it is the exact token I mean. This site has not verified it.":"I have checked the token and stablecoin addresses above and they are the right ones.";
+    if(r.lv!=="ok")more+=`<div class="${r.lv==="danger"?"er":"wn"}" style="margin-top:10px;font-size:13.5px">${esc(r.m)}</div>`;
+    lastNotice={bps:capBps,fee,sell,tA,sA,tt,st,T,S,r,minRecv};
+    box.innerHTML=`<p style="margin:0">${sum} <a href="#" id="ntRm">…read more</a></p><div id="ntMore" hidden style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)">${more}</div>`;box.style.display="block";
+  }catch(e){if(seq!==ntSeq)return;box.style.display="block";box.textContent="Could not load fee details. Check the contract address and that your wallet is on the right network."}
+}
+["ca","tkTok","stTok","tkAmt","stAmt","tk"].forEach(id=>$(id).addEventListener("input",()=>{clearTimeout(nt_t);nt_t=setTimeout(notice,400)}));
+
+$("mkb").onclick=async()=>{
+  try{
+    await connect();
+    if(!lastNotice||lastNotice.err||!$("ack").checked||!$("ack2").checked){
+      const e=lastNotice&&lastNotice.err;await notice();
+      throw new Error(e||"Open “read more” in the fee notice, tick the box(es), then press the button again.");
+    }
+    const L=lastNotice,ca=caddr();
+    const sell=L.sell,makerToken=sell?L.T:L.S,takerToken=sell?L.S:L.T,makerAmount=sell?L.tA:L.sA,takerAmount=sell?L.sA:L.tA;
+    let taker=ZERO;
+    if(locked){taker=$("tk").value.trim();if(!ethers.isAddress(taker))throw new Error("Enter the wallet address that is allowed to fill this order.");if(taker.toLowerCase()===me.toLowerCase())throw new Error("You can't lock an order to your own wallet.")}
+    const secs=Math.round(parseFloat($("ex").value)*Number($("exu").value));if(!(secs>=300&&secs<=604800))throw new Error("Expiry must be between 5 minutes and 1 week (7 days).");
+    const need=makerAmount+L.fee; // only when the maker gives the stablecoin: amount + the fee share on top
+    await ensureAllowance(makerToken,ca,need,sell?L.tt.s:L.st.s,{makerToken,makerAmount,takerToken,takerAmount});
+    const order={nonce:BigInt(ethers.hexlify(ethers.randomBytes(8))),expiry:BigInt(Math.floor(Date.now()/1000)+secs),
+      maker:me,makerToken,makerAmount,taker,takerToken,takerAmount,maxFeeBps:L.bps,minReceive:L.minRecv};
+    say("Sign the order in your wallet (free, no gas)…");
+    const sig=await signer.signTypedData({name:"AtomicSwap",version:"1",chainId,verifyingContract:ca},TYPES,order);
+    const o=Object.fromEntries(Object.entries(order).map(([k,v])=>[k,typeof v==="bigint"?v.toString():v]));
+    const p={c:ca,i:chainId,o,s:sig};
+    const link=location.href.split("#")[0]+"#"+btoa(JSON.stringify(p));
+    $("lnk").value=link;$("out").style.display="block";setShare(link);goStep(3);
+    const mine=LS.get("orders",[]);mine.unshift({...p,vis:taker!==ZERO?"locked":"link",at:Date.now()});LS.set("orders",mine.slice(0,200));
+    const msg=taker!==ZERO?"Order locked to "+short(taker)+". Send them the link.":"Anyone with the link can fill this order.";
+    say(msg+" Keep your tokens in your wallet until it is filled or cancelled.","ok");
+  }catch(e){say(friendly(e),"er")}
+};
+$("cp").onclick=()=>{$("lnk").select();navigator.clipboard.writeText($("lnk").value);say("Link copied","ok")};
+
+// ───────── fill (taker) ─────────
+// Every load gets a number. A slower, older load must never draw over a newer one, and the button only acts on
+// the order that is actually on screen (`shown`), never on one that is still loading.
+let fillSeq=0,shown=null;
+async function openFill(p){
+  const seq=++fillSeq,stale=()=>seq!==fillSeq;shown=null;
+  loaded=p;$("fl").style.display="block";$("fb").style.display="block";$("fillbox").innerHTML="";$("fx").style.display="none";
+  if(!trusted(p)){$("det").innerHTML=`<div class="er"><b>Stop.</b> This link points to a swap contract this site does not recognise (<code>${esc(p.c)}</code>). It could be a scam. Do not approve or sign anything. Ask the sender for a new link.</div>`;$("fb").style.display="none";return}
+  if(chainId!==p.i){
+    $("det").innerHTML=`<div class="h">This order is on another network (chain ${esc(p.i)}).</div>`;
+    $("fb").textContent="Switch network";$("fb").onclick=async()=>{try{await switchChain(p.i)}catch(e){say(e.shortMessage||e.message,"er")}};return;
+  }
+  $("fb").textContent="Approve & swap";$("fb").onclick=doFill;$("fb").style.display="none";$("det").innerHTML='<div class="h">Loading order…</div>';
+  try{
+    const o=p.o,sw=swapC(p.c);
+    const [m,t,res,isPaused,bps,mS,ost]=await Promise.all([tok(o.makerToken),tok(o.takerToken),sw.check(o,p.s),sw.paused(),sw.currentFee(),sw.isStable(o.makerToken),sw.orderState(o.maker,o.nonce)]);
+    if(stale())return;
+    const half=ceilF(mS?BigInt(o.makerAmount):BigInt(o.takerAmount),bps),pc=esc(String(Number(bps)/100));
+    const valid=res[0];
+    try{await Promise.race([ensureLists().catch(()=>{}),new Promise(r=>setTimeout(r,2500))])}catch{}
+    if(stale())return;
+    const rm=risk(o.makerToken,m.s),rt=risk(o.takerToken,t.s);
+    const rows=[["You receive",lgPh(o.makerToken,m.s)+esc(fmt(o.makerAmount,m.d))+" "+esc(m.s)+"<br><code>"+esc(o.makerToken)+"</code> "+tokLink(o.makerToken)],["You pay",lgPh(o.takerToken,t.s)+esc(fmt(o.takerAmount,t.d))+" "+esc(t.s)+"<br><code>"+esc(o.takerToken)+"</code> "+tokLink(o.takerToken)],
+      ["From","<code>"+esc(o.maker)+"</code>"],
+      ["Type",o.taker===ZERO?"Open, anyone can fill (a bot may beat you to it; then your swap just fails)":"Private, only <code>"+esc(o.taker)+"</code>"],["Contract","<code>"+esc(p.c)+"</code> ✓ set by this site"],["Fill","All or nothing: the full order in one transaction"],
+      ["Fee",mS?pc+"% of the stablecoin ("+esc(fmt(half,m.d))+" "+esc(m.s)+") is taken from what you receive. <b>You receive "+esc(fmt(BigInt(o.makerAmount)-half,m.d))+" "+esc(m.s)+"</b> and pay "+esc(fmt(o.takerAmount,t.d))+" "+esc(t.s)+" (no fee on that token).":pc+"% ("+esc(fmt(half,t.d))+" "+esc(t.s)+") is added on top of your payment. <b>You pay "+esc(fmt(BigInt(o.takerAmount)+half,t.d))+" "+esc(t.s)+" in total</b> and receive the full "+esc(fmt(o.makerAmount,m.d))+" "+esc(m.s)+"."],["Expires",esc(new Date(Number(o.expiry)*1000).toLocaleString())]];
+    let w="";for(const [r,s,a] of [[rm,m.s,o.makerToken],[rt,t.s,o.takerToken]])if(r.lv!=="ok")w+=`<div class="${r.lv==="danger"?"er":"wn"}" style="font-size:13px;margin-top:6px">${esc(s)} (${esc(short(a))}): ${esc(r.m)}${r.lv==="danger"?"":` <button type="button" class="g sm impbtn" data-a="${esc(a)}">${isSaved(a)?"Remove import":"Import"}</button>`}</div>`;
+    $("det").innerHTML=rows.map(([k,v])=>`<div class="kv"><span>${k}</span><span>${v}</span></div>`).join("")+w;
+    fillLogos();
+    let filler=null;
+    if(!valid&&ost[0]>0n){
+      if(o.taker!==ZERO)filler=o.taker;
+      else{try{const lg=await sw.queryFilter(sw.filters.Swap(o.maker,null,o.nonce),-100000);if(lg.length)filler=lg[0].args[1]}catch{}}
+      if(stale())return;
+    }
+    const mine=!!(filler&&me&&filler.toLowerCase()===me.toLowerCase());
+    if(!valid&&ost[0]>0n){
+      $("det").innerHTML+=mine
+        ?`<div class="ok" style="margin-top:10px"><b>✓ Swap complete.</b> You filled this order and the tokens have been exchanged. There is nothing more to do.<br><button class="g fbgo" type="button" style="margin-top:10px">Tell us how it went</button></div>`
+        :(filler?`<div class="wn" style="margin-top:10px"><b>This order has already been filled</b> by <code>${esc(filler)}</code>. If that is your wallet, the swap is complete. Connect it to see this confirmed.</div>`
+                :`<div class="wn" style="margin-top:10px"><b>This order has already been filled</b>, so it is closed.</div>`);
+      $("fb").style.display="none";return}
+    if(!valid){$("det").innerHTML+=`<div class="er" style="margin-top:10px">${isPaused?"New swaps are paused on this network right now.":ost[1]?"The maker cancelled this order, so it can no longer be filled.":ost[2]?"The taker rejected this order, so it is closed for good.":ost[0]>0n?"This order has already been filled, so it is closed.":(Math.floor(Date.now()/1000)>Number(o.expiry))?"This order has expired.":(BigInt(bps)>BigInt(o.maxFeeBps))?"The platform fee is now above the maker's signed limit, so this order can't be filled.":"This order can't be filled right now: the maker may no longer hold enough "+esc(m.s)+" or may have removed the approval."}</div>`;$("fb").style.display="none";return}
+    $("fillbox").innerHTML=`<label class="chk"><input type="checkbox" id="ack3"><span>I have checked both token addresses above (on a block explorer if needed) and they are the right tokens.</span></label>`;
+    shown=p;$("fb").style.display="block";
+    if(o.taker!==ZERO){$("fx").style.display="block";$("fx").onclick=rejectOrder}
+  }catch(e){if(stale())return;$("fb").style.display="none";$("det").innerHTML=`<div class="er">Could not load this order. Check the network.</div>`}
+}
+async function doFill(){
+  try{
+    const p=shown,same=()=>{if(!p||shown!==p)throw new Error("The order on screen changed. Check it again, then press the button once more.")};same();
+    if(!$("ack3")||!$("ack3").checked)throw new Error("Check both token addresses above, then tick the box to confirm.");
+    const n=await connect();same();if(n!==p.i)throw new Error("Switch your wallet to chain "+p.i);
+    if(!trusted(p))throw new Error("This link points to a swap contract this site does not recognise. Stop.");
+    const o=p.o;if(o.taker!==ZERO&&o.taker.toLowerCase()!==me.toLowerCase())throw new Error("This is a private order for "+o.taker+". Connect that wallet to fill it.");
+    const sw=swapC(p.c,signer);
+    const [valid]=await swapC(p.c).check(o,p.s);if(!valid)throw new Error("Order is expired, cancelled, filled, or the fee is above the maker's limit.");
+    const [bpsNow,mS]=await Promise.all([swapC(p.c).currentFee(),swapC(p.c).isStable(o.makerToken)]);
+    const half=ceilF(mS?BigInt(o.makerAmount):BigInt(o.takerAmount),bpsNow);
+    const fill=mS?BigInt(o.takerAmount):BigInt(o.takerAmount)+half; // you only pay the fee on top when YOU give the stablecoin
+    same();
+    let minRecv=mS?BigInt(o.makerAmount)-half:BigInt(o.makerAmount); // stablecoin receiver gets the amount minus the fee share
+    await ensureAllowance(o.takerToken,p.c,fill,"the token");same();
+    say("Checking that the swap will go through…");
+    await sw.swap.staticCall(o,p.s,minRecv); // dry run: reverts here (before you pay gas) if anything is wrong
+    same();say("Confirm the swap in your wallet…");
+    const tx=await sw.swap(o,p.s,minRecv);say("Swapping… "+tx.hash);await tx.wait();
+    say("Done! Swap complete.","ok");if(loaded===p)openFill(p);
+  }catch(e){say(friendly(e),"er")}
+}
+$("fc").onclick=()=>{$("fl").style.display="none";loaded=null;shown=null;fillSeq++;history.replaceState(null,"",location.pathname+location.search)};
+async function rejectOrder(){
+  try{
+    const p=shown,same=()=>{if(!p||shown!==p)throw new Error("The order on screen changed. Check it again, then press the button once more.")};same();
+    const n=await connect();same();if(n!==p.i)throw new Error("Switch your wallet to chain "+p.i);
+    if(!trusted(p))throw new Error("This link points to a swap contract this site does not recognise. Stop.");
+    if(p.o.taker.toLowerCase()!==me.toLowerCase())throw new Error("Only the wallet this order was made for can reject it ("+short(p.o.taker)+").");
+    if(!confirm("Reject this order? It closes for good, even though the maker hasn't cancelled and it hasn't expired. It costs a small network fee."))return;
+    say("Confirm the rejection in your wallet…");
+    const tx=await swapC(p.c,signer).reject(p.o,p.s);say("Rejecting… "+tx.hash);await tx.wait();
+    say("Order rejected. It can never be filled, and the maker will see it as Rejected.","ok");if(loaded===p)openFill(p);
+  }catch(e){say(friendly(e),"er")}
+}
+function fromHash(){
+  if(location.hash.length<2)return;
+  try{const p=JSON.parse(atob(location.hash.slice(1)));if(p&&p.o&&p.s&&p.c&&p.i){openFill(p)}}catch{}
+}
+window.addEventListener("hashchange",fromHash);
+
+// ───────── my orders: status, cancel, notifications ─────────
+function statusOf(o,st){
+  const now=Math.floor(Date.now()/1000),tA=BigInt(o.takerAmount),f=BigInt(st.filledAmount);
+  if(st.cancelled)return{k:"Cancelled",c:"er"};
+  if(st.rejected)return{k:"Rejected by the taker",c:"er"};
+  if(f>=tA)return{k:"Filled",c:"ok"};
+  if(now>Number(o.expiry))return{k:"Expired",c:"wn"};
+  return{k:"Open",c:""};
+}
+async function loadMine(){
+  const el=$("mine"),all=LS.get("orders",[]),mine=all.filter(p=>p.i===chainId);
+  if(!chainId){el.innerHTML=`<div class="h">Connect your wallet first.</div>`;return}
+  if(!mine.length){el.innerHTML=`<div class="h">No orders on this network yet.${all.length?" ("+all.length+" on other networks)":""}</div>`;return}
+  el.innerHTML="";
+  for(const p of mine){
+    const o=p.o,d=document.createElement("div");d.className="ob";el.appendChild(d);
+    try{
+      if(!trusted(p)){d.innerHTML=`<div class="h">Order for a contract this site doesn't recognise. Ignored.</div>`;continue}
+      const sw=swapC(p.c),[m,t,st,ck]=await Promise.all([tok(o.makerToken),tok(o.takerToken),sw.orderState(o.maker,o.nonce),sw.check(o,p.s)]);
+      let s=statusOf(o,{filledAmount:st[0],cancelled:st[1],rejected:st[2]});
+      if(s.k==="Open"&&!ck[0])s={k:"Open, can't be filled now",c:"wn"};
+      const open=s.k.startsWith("Open");
+      d.innerHTML=`<div class="t"><div>Give <b>${esc(fmt(o.makerAmount,m.d))} ${esc(m.s)}</b> for <b>${esc(fmt(o.takerAmount,t.d))} ${esc(t.s)}</b></div><b class="${s.c}">${esc(s.k)}</b></div>
+      <div class="h" style="margin-top:6px">${o.taker!==ZERO?`<span class="tag">locked to ${esc(short(o.taker))}</span>`:""}Expires ${esc(new Date(Number(o.expiry)*1000).toLocaleString())}</div>
+      <div class="row" style="margin-top:8px"><button class="g sm" data-a="link">Copy link</button>${open?`<button class="g sm" data-a="cancel">Cancel order</button>`:`<button class="g sm" data-a="rm">Remove</button>`}${s.k!=="Filled"?`<button class="g sm" data-a="revoke">Revoke approval</button>`:""}</div>${s.c==="wn"&&open?`<div class="h">Check your token balance and approval, or whether the platform fee went above your limit.</div>`:""}`;
+      const rv=d.querySelector('[data-a="revoke"]');if(rv)rv.onclick=()=>revokeApproval(p);
+      d.querySelector('[data-a="link"]').onclick=()=>{navigator.clipboard.writeText(location.href.split("#")[0]+"#"+btoa(JSON.stringify({c:p.c,i:p.i,o:p.o,s:p.s})));say("Link copied","ok")};
+      const b=d.querySelector('[data-a="cancel"]');if(b)b.onclick=()=>cancelOrder(p);
+      const r=d.querySelector('[data-a="rm"]');if(r)r.onclick=()=>{LS.set("orders",LS.get("orders",[]).filter(x=>!(x.o.nonce===o.nonce&&x.o.maker===o.maker)));loadMine()};
+    }catch{d.innerHTML=`<div class="h">Could not read this order's status.</div>`}
+  }
+}
+async function cancelOrder(p){
+  try{
+    await connect();if(me.toLowerCase()!==p.o.maker.toLowerCase())throw new Error("Connect the wallet that created this order ("+short(p.o.maker)+").");
+    if(!confirm("Cancel this order? It costs a small network fee and the link stops working for good."))return;
+    say("Confirm the cancel in your wallet…");
+    const tx=await swapC(p.c,signer).cancel([p.o.nonce]);say("Cancelling… "+tx.hash);await tx.wait();
+    say("Order cancelled. Nobody can fill it any more.","ok");loadMine();
+    // another open order still needs the approval, so only offer to revoke when this was the last one
+    if(!(await openOrdersFor(p.o.makerToken,p.c,p.o.nonce)).length&&confirm("Also revoke your token approval for the swap contract? You have no other open orders with this token in this browser."))await revokeApproval(p,true);
+  }catch(e){say(friendly(e),"er")}
+}
+async function revokeApproval(p,skipConnect){
+  try{
+    if(!skipConnect)await connect();
+    if(me.toLowerCase()!==p.o.maker.toLowerCase())throw new Error("Connect the wallet that created this order ("+short(p.o.maker)+").");
+    if(Number((await signer.provider.getNetwork()).chainId)!==p.i)throw new Error("Switch your wallet to chain "+p.i);
+    const all=await openOrdersFor(p.o.makerToken,p.c,skipConnect?p.o.nonce:undefined); // after a cancel, that order is already closed
+    const mine=all.filter(x=>String(x.o.nonce)===String(p.o.nonce)),others=all.filter(x=>!mine.includes(x));
+    if(all.length){
+      const sy=(await tok(p.o.makerToken)).s,n=others.length,cards=[];
+      if(mine.length)cards.push(await orderCard(p.o,"This order"));
+      for(const x of others)cards.push(await orderCard(x.o,"Other open order"));
+      const text=["Revoking alone does not cancel an order: it could be filled again, at the same price, the next time you approve "+sy+"."];
+      if(n)text.push("Your approval covers every order that gives "+sy+", so revoking it stops "+(n===1?"the other order":"the other orders")+" too.");
+      const btn=n&&mine.length?[["one","Cancel only this order"],["all","Cancel all "+all.length+" and revoke","g"]]:[["all",mine.length?"Cancel this order and revoke":"Cancel "+(n===1?"it":"all "+n)+" and revoke"]];
+      const v=await ask(n&&mine.length?"Cancel one order or all?":"Cancel and revoke?",text,cards,[...btn,[null,"Go back","g"]]);
+      if(!v){say("Nothing was changed.");return}
+      await cancelMany(v==="one"?mine:all,p.c);
+      if(v==="one"){say("This order is cancelled. The approval stays, because your other open order"+(n===1?" needs":"s need")+" it.","ok");loadMine();return}
+    }
+    say("Confirm in your wallet…");
+    await (await new ethers.Contract(p.o.makerToken,ERC20,signer).approve(p.c,0n)).wait();
+    say(all.length?"Cancelled, and approval revoked.":"Approval revoked.","ok");loadMine();
+  }catch(e){say(friendly(e),"er")}
+}
+// ───────── steps, wallet pill, token picker ─────────
+const CHECK_SVG='<span class="vf"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg></span>';
+const WARN_SVG='<span class="vw"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2.5 20h19z"/><path d="M12 10v4M12 17.5v.01"/></svg></span>';
+const CHEV_SVG='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+
+function goStep(n){
+  step=n;
+  [1,2,3].forEach(i=>{
+    $("s"+i).style.display=i===n?"":"none";
+    const li=document.querySelector('#steps li[data-s="'+i+'"]');li.classList.toggle("on",i===n);li.classList.toggle("done",i<n);
+  });
+  if(n===2)renderRecap();
+  try{window.scrollTo({top:0,behavior:"smooth"})}catch{}
+}
+function renderRecap(){
+  const L=lastNotice;if(!L||L.err){$("recap").innerHTML="";return}
+  const give=L.sell?{t:L.tt,a:L.tA}:{t:L.st,a:L.sA},get=L.sell?{t:L.st,a:L.sA}:{t:L.tt,a:L.tA};
+  const row=(k,v)=>`<div class="kv"><span>${k}</span><span>${v}</span></div>`;
+  const secs=Math.round(parseFloat($("ex").value)*Number($("exu").value));
+  $("recap").innerHTML=row("You give","<b>"+esc(fmt(give.a,give.t.d))+" "+esc(give.t.s)+"</b>")+row("You get","<b>"+esc(fmt(get.a,get.t.d))+" "+esc(get.t.s)+"</b> (before fees)")
+    +row("Rate",esc($("pr").textContent))+row("Network",'<span class="nlph" data-i="'+esc(chainId)+'"></span>')
+    +row("Who can fill",locked?"Only <code>"+esc($("tk").value.trim())+"</code>":"Anyone with the link")+row("Expires",esc(new Date(Date.now()+secs*1000).toLocaleString()));
+  document.querySelectorAll("#recap .nlph").forEach(ph=>{const w=document.createElement("span");w.className="nl";w.append(chainLogoEl(ph.dataset.i),document.createTextNode(CHAINS[chainId]?CHAINS[chainId].n:"Unknown"));ph.replaceWith(w)});
+}
+$("rv").onclick=async()=>{
+  try{
+    await connect();
+    clearTimeout(nt_t);await notice();
+    const L=lastNotice;
+    if(!L||L.err)throw new Error((L&&L.err)||($("nt").style.display==="block"&&$("nt").textContent.startsWith("Could not")?$("nt").textContent:"Choose both tokens and enter both amounts first."));
+    if(locked){const t=$("tk").value.trim();if(!ethers.isAddress(t))throw new Error("Enter the wallet address that is allowed to fill this order.");if(t.toLowerCase()===me.toLowerCase())throw new Error("You can't lock an order to your own wallet.")}
+    const secs=Math.round(parseFloat($("ex").value)*Number($("exu").value));if(!(secs>=300&&secs<=604800))throw new Error("Expiry must be between 5 minutes and 1 week (7 days).");
+    goStep(2);
+  }catch(e){say(friendly(e),"er")}
+};
+$("bk1").onclick=()=>goStep(1);
+$("again").onclick=()=>{$("tkAmt").value="";$("stAmt").value="";$("out").style.display="none";lastNotice=null;$("nt").style.display="none";$("pr").textContent="";goStep(1);notice()};
+$("toMine").onclick=()=>document.querySelector('.tabs button[data-tab="mine"]').click();
+// The fee notice is mandatory: the tick-box stays locked until the full notice has been opened ("read more").
+$("nt").addEventListener("click",e=>{
+  const a=e.target.closest("#ntRm");if(!a)return;e.preventDefault();
+  const m=$("ntMore");m.hidden=!m.hidden;a.textContent=m.hidden?"…read more":"show less";
+  if(!m.hidden){ntOpened=true;$("ack").disabled=false;$("ackHint").style.display="none"}
+});
+
+// wallet pill: once connected, the Connect button is replaced by the connected address
+function walletUI(){
+  const on=!!me;$("conn").style.display=on?"none":"";$("wal").style.display=on?"":"none";
+  if(on){$("walTxt").textContent=short(me);$("wal").title=me}
+  $("mkW").textContent=on?short(me)+" (you)":"Not connected";
+}
+$("wal").onclick=async()=>{if(!me)return;try{await navigator.clipboard.writeText(me)}catch{}say("Connected wallet: "+me+" (address copied)","ok")};
+async function silentConnect(){
+  if(!window.ethereum)return;
+  try{const a=await window.ethereum.request({method:"eth_accounts"});
+    if(a&&a.length){const bp=new ethers.BrowserProvider(window.ethereum);signer=await bp.getSigner();me=await signer.getAddress();walletUI();wrapBal()}}catch{}
+}
+
+// token chips + picker
+async function setChip(role){
+  const chip=$(role==="token"?"tkChip":"stChip"),a=$(role==="token"?"tkTok":"stTok").value.trim(),empty=role==="token"?"Select token":"Select stablecoin";
+  chip.innerHTML="";chip.classList.toggle("empty",!ethers.isAddress(a));
+  if(!ethers.isAddress(a)){chip.append(document.createTextNode(empty));chip.insertAdjacentHTML("beforeend",CHEV_SVG);return}
+  try{
+    const t=await tok(a),r=risk(a,t.s);
+    if($(role==="token"?"tkTok":"stTok").value.trim()!==a)return;
+    chip.innerHTML="";chip.append(logoEl(logoFor(a),t.s,a));const b=document.createElement("b");b.textContent=t.s;chip.append(b);
+    if(r.lv==="ok")chip.insertAdjacentHTML("beforeend",CHECK_SVG);else if(r.lv==="danger"||r.lv==="warn")chip.insertAdjacentHTML("beforeend",WARN_SVG);
+  }catch{chip.append(document.createTextNode(empty))}
+  chip.insertAdjacentHTML("beforeend",CHEV_SVG);
+}
+function pickToken(role,a){
+  const inp=role==="token"?"tkTok":"stTok",out=role==="token"?"tkInfo":"stInfo";
+  $(inp).value=ethers.getAddress(a);closeTM();
+  describe(inp,out,role==="token"?"token":"stable",true);setChip(role);
+  clearTimeout(nt_t);nt_t=setTimeout(notice,100);
+}
+function openTM(role){
+  tmRole=role;$("tmT").textContent=role==="token"?"Select token":"Select stablecoin";
+  $("tsq").value="";$("tsq").style.display=role==="token"?"":"none";
+  $("timp").style.display="none";$("timp").innerHTML="";$("tres").style.display="";
+  $("tm").hidden=false;document.body.classList.add("nosc");renderTM();
+  if(role==="token")setTimeout(()=>$("tsq").focus(),60);
+}
+function closeTM(){$("tm").hidden=true;document.body.classList.remove("nosc")}
+const secEl=t=>{const d=document.createElement("div");d.className="sec";d.textContent=t;return d};
+const msgEl=(t,c)=>{const d=document.createElement("div");d.className="msg"+(c?" "+c:"");d.textContent=t;return d};
+function trow(o){
+  const r=document.createElement("div");r.className="trow";r.tabIndex=0;r.setAttribute("role","button");
+  const m=document.createElement("div");m.className="m";
+  const b=document.createElement("b");b.append(document.createTextNode(o.s));
+  if(o.tag){const g=document.createElement("span");g.className="tg";g.textContent=o.tag;b.append(g)}
+  const sm=document.createElement("small");sm.textContent=(o.n?o.n+" · ":"")+short(o.a);
+  m.append(b,sm);r.append(logoEl(o.l||"",o.s,o.a),m);
+  if(o.bal&&me){
+    const bl=document.createElement("span");bl.className="bal";r.append(bl);
+    tok(o.a).then(async t=>{const v=await new ethers.Contract(o.a,ERC20,reader()).balanceOf(me);bl.textContent=(+fmt(v,t.d)).toLocaleString(undefined,{maximumFractionDigits:4})}).catch(()=>{});
+  }
+  if(o.act){const bt=document.createElement("button");bt.type="button";bt.className="act";bt.textContent=o.act;bt.onclick=e=>{e.stopPropagation();o.actFn()};r.append(bt)}
+  r.onclick=o.pick;r.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();o.pick()}};
+  return r;
+}
+async function renderTM(){
+  const seq=++tmSeq,box=$("tres"),q=$("tsq").value.trim(),c=CHAINS[chainId];
+  box.innerHTML="";
+  if(!c){box.append(msgEl("Pick a supported network first (top of the page)."));return}
+  if(tmRole==="stable"){
+    box.append(secEl("Accepted stablecoins on "+c.n));
+    for(const k of c.stable){const a=c.t[k];box.append(trow({a,s:k,n:"Accepted stablecoin",l:logoFor(a),tag:"✓ Verified",bal:true,pick:()=>pickToken("stable",a)}))}
+    return;
+  }
+  if(ethers.isAddress(q)){ // pasted contract address: look it up on this network
+    box.append(msgEl("Looking up the token…"));
+    let t;try{t=await tok(q)}catch{if(seq!==tmSeq)return;box.innerHTML="";box.append(msgEl("No token found at that address on "+c.n+". Check the address and the network.","er"));return}
+    if(seq!==tmSeq)return;
+    const a=ethers.getAddress(q);
+    await Promise.race([ensureLists().catch(()=>{}),new Promise(r=>setTimeout(r,2000))]);
+    const L=tmap.get(a.toLowerCase()),name=(L&&L.n)||await tokName(a);
+    if(seq!==tmSeq)return;
+    const r=risk(a,t.s),imp=isSaved(a);
+    box.innerHTML="";box.append(secEl("Token found"));
+    if(r.lv==="danger"){box.append(trow({a,s:t.s,n:name,l:logoFor(a),tag:"⛔ Possible fake",pick:()=>say(r.m,"er")}));box.append(msgEl(r.m,"er"));return}
+    if(r.lv==="ok"||imp)box.append(trow({a,s:t.s,n:name,l:logoFor(a),tag:r.lv==="ok"?"✓ Verified":"★ Imported",bal:true,pick:()=>pickToken("token",a),act:imp&&r.lv!=="ok"?"Remove":null,actFn:()=>removeImport(a)}));
+    else box.append(trow({a,s:t.s,n:name,l:logoFor(a),tag:"Not verified",pick:()=>openImport(a,"timp"),act:"Import",actFn:()=>openImport(a,"timp")}));
+    return;
+  }
+  const ql=q.toLowerCase(),seen=new Set(),match=e=>!ql||e.s.toLowerCase().includes(ql)||(e.n||"").toLowerCase().includes(ql);
+  const ver=Object.entries(c.t).filter(([k])=>!c.stable.includes(k)).map(([k,a])=>({a,s:k,n:"Verified on "+c.n,l:logoFor(a)})).filter(match);
+  ver.forEach(e=>seen.add(e.a.toLowerCase()));
+  const imp=getSaved().map(t=>({a:t.a,s:t.s,n:t.n||"",l:logoFor(t.a)})).filter(e=>match(e)&&!seen.has(e.a.toLowerCase()));
+  imp.forEach(e=>seen.add(e.a.toLowerCase()));
+  if(ver.length){box.append(secEl("Verified on "+c.n));ver.forEach(e=>box.append(trow({...e,tag:"✓ Verified",bal:true,pick:()=>pickToken("token",e.a)})))}
+  if(imp.length){box.append(secEl("Imported by you"));imp.forEach(e=>box.append(trow({...e,tag:"★ Imported",bal:true,pick:()=>pickToken("token",e.a),act:"Remove",actFn:()=>removeImport(e.a)})))}
+  if(!listsReady){box.append(msgEl("Loading token lists…"));ensureLists().then(()=>{if(seq===tmSeq)renderTM()});return}
+  const search=ql.length>=2,more=tlist.filter(e=>!seen.has(e.a.toLowerCase())&&(search?match(e):!!e.l)).slice(0,search?25:8);
+  if(more.length){box.append(secEl(search?"Results from public token lists":"Popular on "+c.n));more.forEach(e=>box.append(trow({a:e.a,s:e.s,n:e.n,l:e.l,tag:"Not verified",pick:()=>openImport(e.a,"timp"),act:"Import",actFn:()=>openImport(e.a,"timp")})))}
+  if(!ver.length&&!imp.length&&!more.length)box.append(msgEl("No token found with that name. Paste its contract address in the box above and it will be looked up on "+c.n+"."));
+}
+let tmT=null;
+$("tsq").addEventListener("input",()=>{clearTimeout(tmT);tmT=setTimeout(renderTM,180)});
+$("tkChip").onclick=()=>openTM("token");$("stChip").onclick=()=>openTM("stable");
+$("tmX").onclick=closeTM;$("tm").addEventListener("click",e=>{if(e.target===$("tm"))closeTM()});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("tm").hidden)closeTM()});
+
+// ───────── init ─────────
+setMode("sell");setLock(false);
+(async()=>{
+  if(window.ethereum){
+    try{chainId=parseInt(await window.ethereum.request({method:"eth_chainId"}),16)}catch{}
+    await silentConnect();
+    window.ethereum.on&&window.ethereum.on("chainChanged",h=>onChain(parseInt(h,16)));
+    window.ethereum.on&&window.ethereum.on("accountsChanged",async a=>{if(!a||!a.length){signer=null;me=null;walletUI();return}await silentConnect();if(tab==="mine")loadMine()});
+  }
+  fillChainSel();if(chainId)onChain(chainId);
+  fromHash();
+})();
+
+// ───────── share, wrap/unwrap, logos on the fill screen, theme ─────────
+function setShare(link){
+  $("wa").href="https://wa.me/?text="+encodeURIComponent("Swap order for you: "+link);
+  $("tg").href="https://t.me/share/url?url="+encodeURIComponent(link)+"&text="+encodeURIComponent("Swap order for you");
+  $("sh").style.display=navigator.share?"":"none";
+}
+$("sh").onclick=async()=>{try{await navigator.share({title:"OneMinutesDex order",text:"Swap order for you:",url:$("lnk").value})}catch{}};
+$("st").onclick=()=>{$("st").textContent="";$("st").className=""};
+$("st").title="Tap to dismiss";
+
+function lgPh(a,sym){return `<span class="lgph" data-a="${esc(a)}" data-s="${esc(sym)}"></span>`}
+function fillLogos(){document.querySelectorAll("#det .lgph").forEach(p=>p.replaceWith(logoEl(logoUrl(logoFor(p.dataset.a)),p.dataset.s,p.dataset.a)))}
+
+const WABI=["function deposit() payable","function withdraw(uint256 wad)","function balanceOf(address) view returns(uint256)","function symbol() view returns(string)"];
+async function wrapBal(){
+  const c=CHAINS[chainId];if(!(c&&c.wrap&&c.swap)||!me){$("wrB").textContent="";return}
+  try{const r=reader(),w=new ethers.Contract(c.wrap.a,WABI,r);const [nb,wb]=await Promise.all([r.getBalance(me),w.balanceOf(me)]);
+    $("wrB").textContent="Your balance: "+fmt(nb,18)+" "+c.wrap.n+" and "+fmt(wb,18)+" "+c.wrap.s}catch{$("wrB").textContent=""}
+}
+async function wrapAct(wrap){
+  try{
+    const c=CHAINS[chainId];if(!(c&&c.wrap&&c.swap))throw new Error("Wrapping isn't set up on this network.");
+    const n=await connect();if(n!==chainId)throw new Error("Switch your wallet to "+c.n+".");
+    const v=ethers.parseUnits(($("wrAmt").value.trim()||"0"),18);if(v<=0n)throw new Error("Enter an amount.");
+    const w=new ethers.Contract(c.wrap.a,WABI,signer);
+    const sy=await w.symbol().catch(()=>"");if(!(c.wrap.ok||[c.wrap.s]).includes(sy))throw new Error("Stopped: the wrapped-token address for this network failed its safety check.");
+    say("Confirm in your wallet…");
+    await (wrap?w.deposit({value:v}):w.withdraw(v)).wait();
+    say((wrap?"Wrapped ":"Unwrapped ")+fmt(v,18)+" "+(wrap?c.wrap.n+" into "+c.wrap.s:c.wrap.s+" back to "+c.wrap.n),"ok");wrapBal();
+  }catch(e){say(e.shortMessage||e.message,"er")}
+}
+$("wrDo").onclick=()=>wrapAct(true);$("wrUn").onclick=()=>wrapAct(false);
+
+function exHint(){
+  const s=Math.round(parseFloat($("ex").value)*Number($("exu").value)),el=$("exh"),bad=!(s>=300&&s<=604800);
+  el.style.color=bad?"var(--wn)":"";
+  el.textContent=bad?"Choose between 5 minutes and 1 week (7 days).":"Expires "+new Date(Date.now()+s*1000).toLocaleString();
+}
+$("ex").oninput=exHint;$("exu").onchange=exHint;exHint();
+
+$("th").onclick=()=>{const r=document.documentElement;
+  const cur=r.getAttribute("data-theme")||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark");
+  const nx=cur==="dark"?"light":"dark";r.setAttribute("data-theme",nx);try{localStorage.setItem("theme",nx)}catch{}};

@@ -1,7 +1,12 @@
 name: CI
 on:
   push:
+    branches-ignore: [main] # on main, pages.yml runs these same checks before it deploys
   pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
 
 jobs:
   contracts:

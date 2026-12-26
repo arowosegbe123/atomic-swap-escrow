@@ -2,7 +2,21 @@
 pragma solidity ^0.8.24;
 
 import {AtomicSwap} from "../contracts/AtomicSwap.sol";
-import {AtomicSwapTest} from "./AtomicSwap.t.sol";
+import {AtomicSwapTest, MockERC20} from "./AtomicSwap.t.sol";
+
+/// Stablecoin that blocks any transfer to or from a blacklisted wallet, even a transfer of 0.
+contract BlacklistStable is MockERC20 {
+    mapping(address => bool) public blocked;
+
+    constructor() MockERC20("BLK", 6) {}
+
+    function setBlocked(address a, bool b) external { blocked[a] = b; }
+
+    function _move(address f, address t, uint256 a) internal override {
+        require(!blocked[f] && !blocked[t], "blacklisted");
+        super._move(f, t, a);
+    }
+}
 
 /// Extra edge cases: expiry boundary, reject corner cases, fee-wallet change corner cases.
 /// Inherits the main suite's setup and helpers (so the main tests run again here too, which is harmless).
@@ -91,5 +105,38 @@ contract AtomicSwapExtraTest is AtomicSwapTest {
         s2.setFee(20);
         vm.warp(block.timestamp + 3 days);
         assertEq(s2.currentFee(), 20);
+    }
+
+    /// If the fee wallet is blacklisted, setting the fee to 0 must unblock swaps at once, in both directions.
+    function test_zeroFeeUnblocksSwapsWhenFeeWalletBlacklisted() public {
+        BlacklistStable b = new BlacklistStable();
+        address[] memory st = new address[](1);
+        st[0] = address(b);
+        swap = new AtomicSwap(feeWallet, 100, st);
+        address[2] memory who = [maker, taker];
+        for (uint256 i; i < 2; ++i) {
+            b.mint(who[i], 1_000e6);
+            vm.prank(who[i]);
+            b.approve(address(swap), type(uint256).max);
+            _approveAll(who[i]);
+        }
+        b.setBlocked(feeWallet, true);
+
+        AtomicSwap.Order memory sell = _order(address(token), 500e18, address(b), 100e6, address(0), 99e6);
+        AtomicSwap.Order memory buy = _order(address(b), 100e6, address(token), 500e18, address(0), 500e18);
+        bytes memory s1 = _sign(makerPk, sell);
+        bytes memory s2 = _sign(makerPk, buy);
+
+        vm.prank(taker);
+        vm.expectRevert(AtomicSwap.TransferFailed.selector);
+        swap.swap(sell, s1, 500e18);
+
+        swap.setFee(0);
+        vm.prank(taker);
+        swap.swap(sell, s1, 500e18);
+        assertEq(b.balanceOf(maker), 1_100e6);
+        vm.prank(taker);
+        swap.swap(buy, s2, 100e6);
+        assertEq(b.balanceOf(maker), 1_000e6);
     }
 }
