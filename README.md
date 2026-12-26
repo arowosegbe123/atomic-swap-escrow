@@ -65,4 +65,4 @@ Anyone can call `faucet()` on a test token to get 10,000 coins. Testnet only.
 ## Limits
 - Native coins (ETH, BNB) must be wrapped first. Rebasing tokens are not supported.
 - Scam tokens cannot be blocked by a contract. The page warns and asks users to confirm addresses.
-- Revoking an approval does not cancel an order. The page offers to cancel first, but it only knows orders made in that browser.
+- Revoking an approval does not cancel an order. The page asks whether to keep or cancel older open orders, and approves enough for all the ones you keep. It only knows orders made in that browser.

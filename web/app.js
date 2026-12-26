@@ -95,7 +95,7 @@ function risk(a,sym){
   return{lv:"warn",m:"⚠ Unverified token. Anyone can create a token with any name. Confirm the address from the project's official source."};
 }
 // A signed order stays valid until it is filled, cancelled ON-CHAIN or expired. Revoking an approval only pauses it:
-// the next approval of the same token makes it fillable again at its OLD price. So we find such orders and offer to cancel them.
+// the next approval of the same token makes it fillable again at its OLD price. So we find such orders and ask: keep or cancel?
 // (Only orders created in this browser are known to the page.)
 async function openOrdersFor(tokenAddr,spender,skip){
   const now=Math.floor(Date.now()/1000),eq=(x,y)=>String(x).toLowerCase()===String(y).toLowerCase();
@@ -107,15 +107,49 @@ async function cancelMany(list,spender){
   say("Confirm the cancel in your wallet…");
   const tx=await swapC(spender,signer).cancel(list.map(p=>p.o.nonce));say("Cancelling… "+tx.hash);await tx.wait();
 }
-async function guardOldOrders(tokenAddr,spender,label){
-  const old=await openOrdersFor(tokenAddr,spender);if(!old.length)return;
-  if(confirm("You already have "+old.length+" open order(s) giving "+label+". Once you approve "+label+" again, they can be filled at their OLD price.\n\nOK = cancel them first (small network fee)\nCancel = keep them open"))await cancelMany(old,spender);
+const sameA=(x,y)=>String(x).toLowerCase()===String(y).toLowerCase();
+// Small pop-up with real button names. Resolves to the pressed button's value, or null if closed.
+function ask(title,text,cards,buttons){
+  return new Promise(res=>{
+    const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+    const m=el("div","modal"),s=el("div","sheet"),b=el("div","askb");m.id="askM";m.setAttribute("role","dialog");m.setAttribute("aria-modal","true");m.setAttribute("aria-label",title);
+    const before=document.activeElement;
+    const done=v=>{document.removeEventListener("keydown",key,true);m.remove();try{before&&before.focus()}catch{}res(v)};
+    const key=e=>{if(e.key==="Escape"){e.stopPropagation();done(null)}};
+    b.append(el("h2","",title));for(const t of [].concat(text))b.append(el("p",t.c||"",t.c?t.t:t));
+    for(const c of cards){const d=el("div","ob");d.append(el("div","askt",c.head));for(const l of c.lines)d.append(el("div","h",l));b.append(d)}
+    const f=el("div","askf");for(const [v,label,cls] of buttons){const k=el("button",cls||"",label);k.type="button";k.onclick=()=>done(v);f.append(k)}
+    s.append(b,f);m.append(s);m.onclick=e=>{if(e.target===m)done(null)};document.addEventListener("keydown",key,true);document.body.append(m);f.firstChild.focus();
+  });
 }
-async function ensureAllowance(tokenAddr,spender,need,label,checked){
-  const t=new ethers.Contract(tokenAddr,ERC20,signer),cur=await t.allowance(me,spender);if(cur>=need)return;
-  if(!checked)await guardOldOrders(tokenAddr,spender,label);
+async function orderCard(o,name){
+  const [m,t]=await Promise.all([tok(o.makerToken),tok(o.takerToken)]);
+  const c=CHAINS[chainId],giveSt=!!c&&c.stable.some(k=>sameA(c.t[k],o.makerToken)); // price is always "stablecoin per token"
+  const g=Number(fmt(o.makerAmount,m.d)),r=Number(fmt(o.takerAmount,t.d)),pr=giveSt?g/r:r/g;
+  const price="Price: 1 "+(giveSt?t.s:m.s)+" = "+pr.toPrecision(6).replace(/(\.\d*?)0+$/,"$1").replace(/\.$/,"")+" "+(giveSt?m.s:t.s);
+  return{head:name+": give "+fmt(o.makerAmount,m.d)+" "+m.s+" for "+fmt(o.takerAmount,t.d)+" "+t.s,lines:[price,...(o.expiry?["Expires "+new Date(Number(o.expiry)*1000).toLocaleString()]:[])]};
+}
+// What one open order can take from the maker's wallet at most: the amount, plus the fee at its signed limit if it gives the stablecoin.
+const orderNeed=(o,stable)=>BigInt(o.makerAmount)+(stable?ceilF(BigInt(o.makerAmount),o.maxFeeBps):0n);
+// Approves enough for this order AND for every other open order that gives the same token, so filling one never breaks another.
+// `next` is the order being created (left out when filling someone else's order).
+async function ensureAllowance(tokenAddr,spender,need,label,next){
+  const t=new ethers.Contract(tokenAddr,ERC20,signer);
+  const [cur,bal,stable,info,old]=await Promise.all([t.allowance(me,spender),t.balanceOf(me),swapC(spender).isStable(tokenAddr),tok(tokenAddr),openOrdersFor(tokenAddr,spender)]);
+  let total=need+old.reduce((s,p)=>s+orderNeed(p.o,stable),0n);
+  if(old.length&&(cur<total||bal<total)){
+    const one=old.length===1,amt=v=>fmt(v,info.d)+" "+info.s,cards=[];
+    for(let i=0;i<old.length;i++)cards.push(await orderCard(old[i].o,one?"Open order":"Open order "+(i+1)));
+    if(next)cards.push(await orderCard(next,"New order"));
+    const text=["You already have "+(one?"an open order":old.length+" open orders")+" giving "+info.s+". Keep "+(one?"it":"them")+" if you still want "+(one?"that trade":"those trades")+" at the price shown.","Keeping "+(one?"it":"them")+" means approving "+amt(total)+" in total, including fees."];
+    if(bal<total)text.push({c:"wn",t:"Your balance is "+amt(bal)+". That does not cover everything, so the last one to be filled will fail until you add more."});
+    const v=await ask("Keep your open order"+(one?"":"s")+"?",text,cards,[["keep",one&&next?"Keep both orders":one?"Keep my order":"Keep all orders"],["cancel",one?"Cancel the old order first":"Cancel the "+old.length+" old orders first","g"],[null,"Stop","g"]]);
+    if(!v)throw new Error("Stopped. Nothing was changed.");
+    if(v==="cancel"){await cancelMany(old,spender);total=need}
+  }
+  if(cur>=total)return;
   if(cur>0n){say("Resetting the old "+label+" approval first (some tokens, like USDT, require this)…");await (await t.approve(spender,0n)).wait()}
-  say("Approve "+label+" in your wallet…");await (await t.approve(spender,need)).wait();
+  say("Approve "+label+" in your wallet…");await (await t.approve(spender,total)).wait();
 }
 function friendly(e){
   const n=e.revert&&e.revert.name;
@@ -412,8 +446,7 @@ $("mkb").onclick=async()=>{
     if(locked){taker=$("tk").value.trim();if(!ethers.isAddress(taker))throw new Error("Enter the wallet address that is allowed to fill this order.");if(taker.toLowerCase()===me.toLowerCase())throw new Error("You can't lock an order to your own wallet.")}
     const secs=Math.round(parseFloat($("ex").value)*Number($("exu").value));if(!(secs>=300&&secs<=604800))throw new Error("Expiry must be between 5 minutes and 1 week (7 days).");
     const need=makerAmount+L.fee; // only when the maker gives the stablecoin: amount + the fee share on top
-    const gl=sell?L.tt.s:L.st.s;await guardOldOrders(makerToken,ca,gl);
-    await ensureAllowance(makerToken,ca,need,gl,true);
+    await ensureAllowance(makerToken,ca,need,sell?L.tt.s:L.st.s,{makerToken,makerAmount,takerToken,takerAmount});
     const order={nonce:BigInt(ethers.hexlify(ethers.randomBytes(8))),expiry:BigInt(Math.floor(Date.now()/1000)+secs),
       maker:me,makerToken,makerAmount,taker,takerToken,takerAmount,maxFeeBps:L.bps,minReceive:L.minRecv};
     say("Sign the order in your wallet (free, no gas)…");
@@ -557,7 +590,8 @@ async function cancelOrder(p){
     say("Confirm the cancel in your wallet…");
     const tx=await swapC(p.c,signer).cancel([p.o.nonce]);say("Cancelling… "+tx.hash);await tx.wait();
     say("Order cancelled. Nobody can fill it any more.","ok");loadMine();
-    if(confirm("Also revoke your token approval for the swap contract? Recommended if you have no other open orders with this token."))await revokeApproval(p,true);
+    // another open order still needs the approval, so only offer to revoke when this was the last one
+    if(!(await openOrdersFor(p.o.makerToken,p.c,p.o.nonce)).length&&confirm("Also revoke your token approval for the swap contract? You have no other open orders with this token in this browser."))await revokeApproval(p,true);
   }catch(e){say(friendly(e),"er")}
 }
 async function revokeApproval(p,skipConnect){
@@ -565,14 +599,23 @@ async function revokeApproval(p,skipConnect){
     if(!skipConnect)await connect();
     if(me.toLowerCase()!==p.o.maker.toLowerCase())throw new Error("Connect the wallet that created this order ("+short(p.o.maker)+").");
     if(Number((await signer.provider.getNetwork()).chainId)!==p.i)throw new Error("Switch your wallet to chain "+p.i);
-    const old=await openOrdersFor(p.o.makerToken,p.c,skipConnect?p.o.nonce:undefined); // after a cancel, that order is already closed
-    if(old.length){
-      if(!confirm("Revoking alone does not cancel an order. "+old.length+" open order(s) use this token and would become fillable again, at their old price, the next time you approve it.\n\nOK = cancel them on-chain, then revoke\nCancel = stop, change nothing"))return;
-      await cancelMany(old,p.c);
+    const all=await openOrdersFor(p.o.makerToken,p.c,skipConnect?p.o.nonce:undefined); // after a cancel, that order is already closed
+    const mine=all.filter(x=>String(x.o.nonce)===String(p.o.nonce)),others=all.filter(x=>!mine.includes(x));
+    if(all.length){
+      const sy=(await tok(p.o.makerToken)).s,n=others.length,cards=[];
+      if(mine.length)cards.push(await orderCard(p.o,"This order"));
+      for(const x of others)cards.push(await orderCard(x.o,"Other open order"));
+      const text=["Revoking alone does not cancel an order: it could be filled again, at the same price, the next time you approve "+sy+"."];
+      if(n)text.push("Your approval covers every order that gives "+sy+", so revoking it stops "+(n===1?"the other order":"the other orders")+" too.");
+      const btn=n&&mine.length?[["one","Cancel only this order"],["all","Cancel all "+all.length+" and revoke","g"]]:[["all",mine.length?"Cancel this order and revoke":"Cancel "+(n===1?"it":"all "+n)+" and revoke"]];
+      const v=await ask(n&&mine.length?"Cancel one order or all?":"Cancel and revoke?",text,cards,[...btn,[null,"Go back","g"]]);
+      if(!v){say("Nothing was changed.");return}
+      await cancelMany(v==="one"?mine:all,p.c);
+      if(v==="one"){say("This order is cancelled. The approval stays, because your other open order"+(n===1?" needs":"s need")+" it.","ok");loadMine();return}
     }
     say("Confirm in your wallet…");
     await (await new ethers.Contract(p.o.makerToken,ERC20,signer).approve(p.c,0n)).wait();
-    say(old.length?"Orders cancelled and approval revoked.":"Approval revoked.","ok");loadMine();
+    say(all.length?"Cancelled, and approval revoked.":"Approval revoked.","ok");loadMine();
   }catch(e){say(friendly(e),"er")}
 }
 // ───────── steps, wallet pill, token picker ─────────
