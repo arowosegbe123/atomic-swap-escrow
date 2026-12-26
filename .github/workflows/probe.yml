@@ -6,21 +6,17 @@ permissions:
   contents: read
 jobs:
   probe:
+    strategy:
+      matrix: { n: [1, 2, 3] }
+      fail-fast: false
     runs-on: ubuntu-latest
     steps:
       - run: |
-          B=https://pro-api.coinmarketcap.com/public-api
-          L=0x514910771AF9Ca656af840dff83E8264EcF986CA
-          q(){ echo "Q $1 -> $(curl -s -o o.json -D h.txt -w '%{http_code} %{size_download}' -H 'Origin: https://oneminutesdex.com' "$2") cors=[$(grep -i '^access-control-allow-origin' h.txt | tr -d '\r')] rl=[$(grep -iE '^(x-ratelimit|retry-after|cache-control)' h.txt | tr -d '\r' | tr '\n' ' ')]"; head -c ${3:-500} o.json; echo; }
-          q info "$B/v2/cryptocurrency/info?address=$L" 200
-          jq -c '.data|to_entries[]|.value|{id,name,symbol,platform,contract_address:(.contract_address|map({a:.contract_address,p:.platform.name}))}' o.json | head -c 900; echo
-          q info-lower "$B/v2/cryptocurrency/info?address=$(echo $L | tr A-F a-f)" 100
-          q info-unknown "$B/v2/cryptocurrency/info?address=0x00000000000000000000000000000000000000aa" 300
-          q info-rh "$B/v2/cryptocurrency/info?address=0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168" 100
-          jq -c '.data|to_entries[]|.value|{name,symbol,c:(.contract_address|map(.platform.name))}' o.json | head -c 500; echo
-          q map "$B/v1/cryptocurrency/map?limit=5000&start=1" 100
-          jq -c '[.data[]|select(.platform!=null)]|{n:length,by:(group_by(.platform.name)|map({(.[0].platform.name):length})|add)}' o.json | head -c 900; echo; jq -c '.data[10:12]' o.json
-          q uniswaplist "https://api.coinmarketcap.com/data-api/v3/uniswap/all.json" 200
-          jq -c '{name,timestamp,n:(.tokens|length),chains:([.tokens[].chainId]|unique)}' o.json
-          curl -s -o /dev/null -D - -X OPTIONS -H 'Origin: https://oneminutesdex.com' -H 'Access-Control-Request-Method: GET' "$B/v1/cryptocurrency/map" | grep -iE '^HTTP|access-control'
-          for i in $(seq 1 40); do curl -s -o /dev/null -w '%{http_code} ' "$B/v2/cryptocurrency/info?address=$L"; done; echo "BURST"
+          B=https://pro-api.coinmarketcap.com/public-api; n=0
+          q(){ for t in 1 2 3 4 5 6 7 8; do c=$(curl -s -o o.json -D h.txt -w '%{http_code}' -H 'Origin: https://oneminutesdex.com' "$2"); [ "$c" = 429 ] || break; w=$(grep -i '^retry-after' h.txt | tr -dc 0-9); sleep $(( ${w:-6} + t )); done; echo "Q $1 -> $c try=$t size=$(wc -c < o.json)"; }
+          S='.data|to_entries[]?|.value|(if type=="array" then .[] else . end)|{id,name,symbol,platform,cs:[.contract_address[]?|{a:.contract_address,p:.platform.name,c:.platform.coin.id}],status,notice}'
+          q info "$B/v2/cryptocurrency/info?address=0x514910771AF9Ca656af840dff83E8264EcF986CA"; jq -c "$S" o.json | head -c 1500; echo; jq -c '.data|to_entries[0].value|keys' o.json
+          q lower "$B/v2/cryptocurrency/info?address=0x514910771af9ca656af840dff83e8264ecf986ca"; jq -c "$S" o.json | head -c 150; echo
+          q unknown "$B/v2/cryptocurrency/info?address=0x00000000000000000000000000000000000000aa"; head -c 400 o.json; echo
+          q robinhood-usdg "$B/v2/cryptocurrency/info?address=0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168"; jq -c "$S" o.json | head -c 900; echo; [ "$(jq -r .status.error_code o.json)" = 0 ] || head -c 300 o.json
+          q bnb-cake "$B/v2/cryptocurrency/info?address=0x0E09FaBB73Bd3Ade0a17ECC321fD13a19e81cE82"; jq -c "$S" o.json | head -c 900; echo
