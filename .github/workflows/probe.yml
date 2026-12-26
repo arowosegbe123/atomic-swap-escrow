@@ -6,17 +6,18 @@ permissions:
   contents: read
 jobs:
   probe:
-    strategy:
-      matrix: { n: [1, 2, 3] }
-      fail-fast: false
     runs-on: ubuntu-latest
     steps:
       - run: |
-          B=https://pro-api.coinmarketcap.com/public-api; n=0
-          q(){ for t in 1 2 3 4 5 6 7 8; do c=$(curl -s -o o.json -D h.txt -w '%{http_code}' -H 'Origin: https://oneminutesdex.com' "$2"); [ "$c" = 429 ] || break; w=$(grep -i '^retry-after' h.txt | tr -dc 0-9); sleep $(( ${w:-6} + t )); done; echo "Q $1 -> $c try=$t size=$(wc -c < o.json)"; }
-          S='.data|to_entries[]?|.value|(if type=="array" then .[] else . end)|{id,name,symbol,platform,cs:[.contract_address[]?|{a:.contract_address,p:.platform.name,c:.platform.coin.id}],status,notice}'
-          q info "$B/v2/cryptocurrency/info?address=0x514910771AF9Ca656af840dff83E8264EcF986CA"; jq -c "$S" o.json | head -c 1500; echo; jq -c '.data|to_entries[0].value|keys' o.json
-          q lower "$B/v2/cryptocurrency/info?address=0x514910771af9ca656af840dff83e8264ecf986ca"; jq -c "$S" o.json | head -c 150; echo
-          q unknown "$B/v2/cryptocurrency/info?address=0x00000000000000000000000000000000000000aa"; head -c 400 o.json; echo
-          q robinhood-usdg "$B/v2/cryptocurrency/info?address=0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168"; jq -c "$S" o.json | head -c 900; echo; [ "$(jq -r .status.error_code o.json)" = 0 ] || head -c 300 o.json
-          q bnb-cake "$B/v2/cryptocurrency/info?address=0x0E09FaBB73Bd3Ade0a17ECC321fD13a19e81cE82"; jq -c "$S" o.json | head -c 900; echo
+          set +e
+          B=https://pro-api.coinmarketcap.com/public-api; A=0x514910771af9ca656af840dff83e8264ecf986ca
+          q(){ for t in 1 2 3 4 5 6 7 8; do c=$(curl -s -o o.json -D h.txt -w '%{http_code}' -H 'Origin: https://oneminutesdex.com' "$B$1"); [ "$c" = 429 ] || break; w=$(grep -i '^retry-after' h.txt | tr -dc 0-9); sleep $(( ${w:-6} + t )); done; echo "Q $1 -> $c try=$t size=$(wc -c < o.json)"; }
+          q "/v2/cryptocurrency/info?address=0x514910771AF9Ca656af840dff83E8264EcF986CA"; head -c 300 o.json; echo
+          q "/v2/cryptocurrency/info?address=$A"; head -c 300 o.json; echo
+          q "/v2/cryptocurrency/info?symbol=LINK"; jq -c '.data|to_entries[]|.value[]?|{id,name,symbol,cs:[.contract_address[]?|{a:.contract_address,p:.platform.name}]}' o.json | head -c 1500; echo
+          q "/v1/cryptocurrency/map?symbol=LINK"; jq -c '.data' o.json | head -c 900; echo
+          q "/v1/dex/token?platform=ethereum&address=$A"; head -c 900 o.json; echo
+          q "/v1/dex/search?keyword=$A"; head -c 700 o.json; echo
+          q "/v1/dex/platform/list"; head -c 200 o.json; echo; grep -oiE '.{120}robinhood.{120}' o.json | head -2
+          q "/v1/cryptocurrency/map?limit=5000"; jq -c '[.data[]|select(.platform!=null)]|{n:length,by:(group_by(.platform.name)|map({(.[0].platform.name):length})|add)}' o.json | head -c 1200; echo
+          true
