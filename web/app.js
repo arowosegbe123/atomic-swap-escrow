@@ -2,6 +2,7 @@
 // For each chain: your deployed contract (swap), the stablecoins you passed to the constructor (stable),
 // verified tokens (t, includes the stablecoins), and optionally a public rpc for read-only calls.
 // Stablecoins here MUST match the constructor list of that chain's deployment (the contract enforces it).
+// `show` (optional) changes how a verified token is displayed. Keep its real symbol as the key in `t`, so fakes using that symbol are still caught.
 const CHAINS={
  1:{n:"Ethereum",x:"https://etherscan.io",swap:"0xa89c89134efc0dc264ed9383b851b7a513a4b1c5",rpc:"",wrap:{s:"WETH",n:"ETH",a:"0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2"},stable:["USDC","USDT"],t:{USDC:"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",USDT:"0xdAC17F958D2ee523a2206206994597C13D831ec7",DAI:"0x6B175474E89094C44Da98b954EedeAC495271d0F",WETH:"0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",WBTC:"0x2260FAC5E5542a773Aa44fBCfeDf7C193bc2C599"}},
  56:{n:"BNB Chain",x:"https://bscscan.com",swap:"0xa89c89134efc0dc264ed9383b851b7a513a4b1c5",rpc:"",wrap:{s:"WBNB",n:"BNB",a:"0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c"},stable:["USDT","USDC"],t:{WBNB:"0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c",USDT:"0x55d398326f99059fF775485246999027B3197955",USDC:"0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d"}},
@@ -9,7 +10,7 @@ const CHAINS={
  42161:{n:"Arbitrum",x:"https://arbiscan.io",swap:"",rpc:"",wrap:{s:"WETH",n:"ETH",a:"0x82aF49447D8a07e3bd95BD0d56f35241523fBab1"},stable:["USDC","USDT"],t:{USDC:"0xaf88d065e77c8cC2239327C5EDb3A432268e5831",USDT:"0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9",WETH:"0x82aF49447D8a07e3bd95BD0d56f35241523fBab1"}},
  8453:{n:"Base",x:"https://basescan.org",swap:"",rpc:"",wrap:{s:"WETH",n:"ETH",a:"0x4200000000000000000000000000000000000006"},stable:["USDC"],t:{USDC:"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",WETH:"0x4200000000000000000000000000000000000006"}},
  10:{n:"Optimism",x:"https://optimistic.etherscan.io",swap:"",rpc:"",wrap:{s:"WETH",n:"ETH",a:"0x4200000000000000000000000000000000000006"},stable:["USDC","USDT"],t:{USDC:"0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85",USDT:"0x94b008aA00579c1307B0EF2c499aD98a8ce58e58",WETH:"0x4200000000000000000000000000000000000006"}},
- 4663:{n:"Robinhood Chain",x:"https://robinhoodchain.blockscout.com",logo:"robinhood.png.jpg",swap:"0xa89c89134efc0dc264ed9383b851b7a513a4b1c5",rpc:"",add:{rpc:"https://rpc.mainnet.chain.robinhood.com",cur:{name:"Ether",symbol:"ETH",decimals:18}},stable:["USDC","USDG"],t:{USDC:"0x80e0e24718dbFcad49ECAA6F1e6C89A190586cA8",USDG:"0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168"}},
+ 4663:{n:"Robinhood Chain",x:"https://robinhoodchain.blockscout.com",logo:"robinhood.png.jpg",swap:"0xa89c89134efc0dc264ed9383b851b7a513a4b1c5",rpc:"",add:{rpc:"https://rpc.mainnet.chain.robinhood.com",cur:{name:"Ether",symbol:"ETH",decimals:18}},stable:["USDG","USDC"],show:{USDC:{s:"USDC (bridged)",n:"Bridged from Ethereum, not issued by Circle"}},t:{USDC:"0x80e0e24718dbFcad49ECAA6F1e6C89A190586cA8",USDG:"0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168"}},
  97:{n:"BNB Testnet (test only)",x:"https://testnet.bscscan.com",swap:"0x75cc37b8deb9ddfcc88a635df12f063e48b13adb",rpc:"https://bsc-testnet-rpc.publicnode.com",wrap:{s:"WBNB",n:"tBNB",a:"0xae13d989daC2f0dEbFf460aC112a837C89BAa7cd"},stable:["tUSD"],t:{tUSD:"0x1efcbd823c8b75b1d319f876e753fe0c2c92a63b",tAXN:"0x9de8a1f71d7d470fa82befd993cb6d99694663d3"},faucet:["tUSD","tAXN"]},
 };
 
@@ -83,17 +84,19 @@ function reader(){
 function swapC(addr,runner){return new ethers.Contract(addr,SWAP,runner||reader())}
 function caddr(){const c=CHAINS[chainId],cfg=c&&c.swap;if(cfg)return cfg;if(ALLOW_CUSTOM_CONTRACT){const a=$("ca").value.trim();if(ethers.isAddress(a))return a;throw new Error("Enter the swap contract address")}throw new Error("This network isn't set up yet: no swap contract is configured for it.")}
 function trusted(p){if(ALLOW_CUSTOM_CONTRACT)return ethers.isAddress(p.c);const c=CHAINS[p.i];return !!(c&&c.swap&&String(p.c).toLowerCase()===c.swap.toLowerCase())}
+// Display name for a verified token, e.g. "USDC (bridged)". Undefined for everything else.
+function displayAs(a){const c=CHAINS[chainId];if(!c||!c.show)return;const k=Object.keys(c.show).find(k=>c.t[k]&&c.t[k].toLowerCase()===String(a).toLowerCase());return k&&c.show[k]}
 async function tok(a){
   const k=chainId+":"+a.toLowerCase();if(tcache.has(k))return tcache.get(k);
   const t=new ethers.Contract(a,ERC20,reader());
   const [d,s]=await Promise.all([t.decimals(),t.symbol().catch(()=>"TOKEN")]);
-  const r={d:Number(d),s:String(s).slice(0,24)};tcache.set(k,r);return r;
+  const w=displayAs(a),r={d:Number(d),s:w?w.s:String(s).slice(0,24)};tcache.set(k,r);return r;
 }
 function risk(a,sym){
   const c=CHAINS[chainId];
   if(!c)return{lv:"warn",m:"⚠ Unverified token (no verified list for this network). Check the address on a block explorer."};
   const al=a.toLowerCase();
-  for(const [k,v] of Object.entries(c.t))if(v.toLowerCase()===al)return{lv:"ok",m:"✓ Verified: "+k};
+  for(const [k,v] of Object.entries(c.t))if(v.toLowerCase()===al){const w=displayAs(al);return{lv:"ok",m:"✓ Verified: "+(w?w.s+". "+w.n:k)}}
   const u=String(sym).toUpperCase(),L=tmap.get(al),cg=!!(L&&L.cg),M=cmcSeen.get(chainId+":"+al)||null,cm=!!M,on=listedOn(cg,cm),same=cgSym.get(u);
   const clash=Object.keys(c.t).find(k=>k.toUpperCase()===u||"W"+k.toUpperCase()===u||k.toUpperCase()==="W"+u);
   if(clash&&cg)return{lv:"warn",m:"⚠ Listed on "+on+" as \""+L.n+"\", but this is NOT the verified "+clash+" on this network. It only shares the name. Make sure it is the token you mean."};
@@ -411,7 +414,7 @@ async function describe(inp,out,role,force){
     if(me){try{txt+=" · your balance: "+fmt(await new ethers.Contract(a,ERC20,reader()).balanceOf(me),t.d)}catch{}}
     if(role==="stable"){
       let ok=false,known=ethers.isAddress($("ca").value.trim());if(known){try{ok=await swapC(caddr()).isStable(a)}catch{}}
-      if(!known)txt+=" · enter the contract address to verify it is an accepted stablecoin";else txt+=ok?" · ✓ accepted stablecoin on this network":" · ✗ not an accepted stablecoin on this network";cls="sinfo "+(!known?"":ok?"ok":"er");
+      if(!known)txt+=" · enter the contract address to verify it is an accepted stablecoin";else txt+=ok?" · ✓ accepted stablecoin on this network"+(displayAs(a)?" · "+displayAs(a).n:""):" · ✗ not an accepted stablecoin on this network";cls="sinfo "+(!known?"":ok?"ok":"er");
     }else{await Promise.all([ensureLists(),cmcCheck(a)]);const r=risk(a,t.s);txt+=" · "+r.m;cls="sinfo "+(r.lv==="danger"?"er":r.lv==="ok"?"ok":"wn")}
     if(isSaved(a))txt+=" · ★ imported by you";
     o.className=cls;o.textContent="";
@@ -767,7 +770,7 @@ async function renderTM(){
   if(!c){box.append(msgEl("Pick a supported network first (top of the page)."));return}
   if(tmRole==="stable"){
     box.append(secEl("Accepted stablecoins on "+c.n));
-    for(const k of c.stable){const a=c.t[k];box.append(trow({a,s:k,n:"Accepted stablecoin",l:logoFor(a),tag:"✓ Verified",bal:true,pick:()=>pickToken("stable",a)}))}
+    for(const k of c.stable){const a=c.t[k];const w=displayAs(a);box.append(trow({a,s:w?w.s:k,n:w?w.n:"Accepted stablecoin",l:logoFor(a),tag:"✓ Verified",bal:true,pick:()=>pickToken("stable",a)}))}
     return;
   }
   if(ethers.isAddress(q)){ // pasted contract address: look it up on this network
