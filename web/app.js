@@ -346,7 +346,7 @@ function onChain(id){
   ["tkTok","stTok"].forEach(i=>{$(i).value="";});["tkInfo","stInfo"].forEach(i=>{$(i).textContent="";delete $(i).dataset.ok});closeTM();
   netInto($("tNet"),chainId);$("tFee").textContent="Shown in the next step";
   if(c&&c.stable.length){$("stTok").value=c.t[c.stable[0]];describe("stTok","stInfo","stable",true)} // first accepted stablecoin is pre-selected
-  setChip("token");setChip("stable");goStep(1);
+  setChip("token");setChip("stable");goStep(1);refHint();
   notice();
   if(loaded)openFill(loaded);
   if(tab==="mine")loadMine();
@@ -436,6 +436,15 @@ $("m-sell").onclick=()=>setMode("sell");$("m-buy").onclick=()=>setMode("buy");
 $("tkTok").addEventListener("change",()=>describe("tkTok","tkInfo","token"));
 $("stTok").addEventListener("change",()=>describe("stTok","stInfo","stable"));
 
+// Referral: the wallet is stored in the top 160 bits of the order nonce, so it is signed by the maker and shown in the Swap event.
+const refOf=()=>{const v=$("rf").value.trim();return ethers.isAddress(v)&&BigInt(v)!==0n?ethers.getAddress(v):""};
+const newNonce=()=>((refOf()?BigInt(refOf()):0n)<<96n)|BigInt(ethers.hexlify(ethers.randomBytes(12)));
+function refHint(){const v=$("rf").value.trim(),h=$("rfh"),net=CHAINS[chainId]?CHAINS[chainId].n:"";h.style.color="";
+  if(!v){h.textContent="Did someone refer you? Add their wallet. It costs you nothing extra.";return}
+  if(!refOf()){h.style.color="var(--er)";h.textContent="This is not a valid wallet address.";return}
+  h.innerHTML='<div class="box" style="margin-top:8px;color:var(--tx)"><b>Check this before you sign</b><br>Use a wallet they control on <b>'+esc(net||"the network of this trade")+'</b>, not an exchange address. You can\'t change it later. To fix a mistake, cancel the order and create a new one.<br><br><span style="color:var(--mut)">They may earn part of the platform fee. You pay nothing extra.</span></div>'}
+$("rf").addEventListener("input",refHint);
+{const q=new URLSearchParams(location.search).get("ref");if(q&&ethers.isAddress(q))$("rf").value=ethers.getAddress(q)}
 let ntSeq=0;
 async function notice(){
   const seq=++ntSeq;
@@ -491,13 +500,13 @@ $("mkb").onclick=async()=>{
     const secs=Math.round(parseFloat($("ex").value)*Number($("exu").value));if(!(secs>=300&&secs<=604800))throw new Error("Expiry must be between 5 minutes and 1 week (7 days).");
     const need=makerAmount+L.fee; // only when the maker gives the stablecoin: amount + the fee share on top
     await ensureAllowance(makerToken,ca,need,sell?L.tt.s:L.st.s,{makerToken,makerAmount,takerToken,takerAmount});
-    const order={nonce:BigInt(ethers.hexlify(ethers.randomBytes(8))),expiry:BigInt(Math.floor(Date.now()/1000)+secs),
+    const order={nonce:newNonce(),expiry:BigInt(Math.floor(Date.now()/1000)+secs),
       maker:me,makerToken,makerAmount,taker,takerToken,takerAmount,maxFeeBps:L.bps,minReceive:L.minRecv};
     say("Sign the order in your wallet (free, no gas)…");
     const sig=await signer.signTypedData({name:"AtomicSwap",version:"1",chainId,verifyingContract:ca},TYPES,order);
     const o=Object.fromEntries(Object.entries(order).map(([k,v])=>[k,typeof v==="bigint"?v.toString():v]));
     const p={c:ca,i:chainId,o,s:sig};
-    const link=location.href.split("#")[0]+"#"+btoa(JSON.stringify(p));
+    const link=location.origin+location.pathname+"#"+btoa(JSON.stringify(p));
     $("lnk").value=link;$("out").style.display="block";setShare(link);goStep(3);
     const mine=LS.get("orders",[]);mine.unshift({...p,vis:taker!==ZERO?"locked":"link",at:Date.now()});LS.set("orders",mine.slice(0,200));
     const msg=taker!==ZERO?"Order locked to "+short(taker)+". Send them the link.":"Anyone with the link can fill this order.";
@@ -683,12 +692,13 @@ function renderRecap(){
   const secs=Math.round(parseFloat($("ex").value)*Number($("exu").value));
   $("recap").innerHTML=row("You give","<b>"+esc(fmt(give.a,give.t.d))+" "+esc(give.t.s)+"</b>")+row("You get","<b>"+esc(fmt(get.a,get.t.d))+" "+esc(get.t.s)+"</b> (before fees)")
     +row("Rate",esc($("pr").textContent))+row("Network",'<span class="nlph" data-i="'+esc(chainId)+'"></span>')
-    +row("Who can fill",locked?"Only <code>"+esc($("tk").value.trim())+"</code>":"Anyone with the link")+row("Expires",esc(new Date(Date.now()+secs*1000).toLocaleString()));
+    +row("Who can fill",locked?"Only <code>"+esc($("tk").value.trim())+"</code>":"Anyone with the link")+(refOf()?row("Referred by","<code>"+esc(refOf())+"</code>"):"")+row("Expires",esc(new Date(Date.now()+secs*1000).toLocaleString()));
   document.querySelectorAll("#recap .nlph").forEach(ph=>{const w=document.createElement("span");w.className="nl";w.append(chainLogoEl(ph.dataset.i),document.createTextNode(CHAINS[chainId]?CHAINS[chainId].n:"Unknown"));ph.replaceWith(w)});
 }
 $("rv").onclick=async()=>{
   try{
-    await connect();
+    await connect();refHint();
+    if($("rf").value.trim()&&!refOf())throw new Error("The referral wallet is not a valid address. Fix it or leave it empty.");
     clearTimeout(nt_t);await notice();
     const L=lastNotice;
     if(!L||L.err)throw new Error((L&&L.err)||($("nt").style.display==="block"&&$("nt").textContent.startsWith("Could not")?$("nt").textContent:"Choose both tokens and enter both amounts first."));
@@ -864,3 +874,5 @@ $("ex").oninput=exHint;$("exu").onchange=exHint;exHint();
 $("th").onclick=()=>{const r=document.documentElement;
   const cur=r.getAttribute("data-theme")||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark");
   const nx=cur==="dark"?"light":"dark";r.setAttribute("data-theme",nx);try{localStorage.setItem("theme",nx)}catch{}};
+
+refHint();
