@@ -28,9 +28,9 @@ forge test -vvv
 ```
 
 ## Rules
-- **Fee:** 1% of the stablecoin amount from each side, always in stablecoin (2% total).
-  - The stablecoin giver pays the amount plus 1%.
-  - The stablecoin receiver gets the amount minus 1%.
+- **Fee:** currently 0.5% of the stablecoin amount from each side, always in stablecoin (1% total).
+  - The stablecoin giver pays the amount plus 0.5%.
+  - The stablecoin receiver gets the amount minus 0.5%.
   - The token side pays no fee. Fees round up. Per-side cap is 1% (`MAX_FEE_BPS = 100`).
 - **Stablecoin rule:** one side of every order must be a stablecoin from the list fixed at deployment (per chain).
 - **Orders are all-or-nothing.** No partial fills.
