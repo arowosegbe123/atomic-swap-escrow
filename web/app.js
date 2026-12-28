@@ -32,7 +32,7 @@ const ALLOW_CUSTOM_CONTRACT=false;
 // Feedback form. It sends messages to the site owner's inbox through Web3Forms (web3forms.com).
 // Paste the access key you receive by email here. The key is public by design and does not reveal the email address.
 // While it is empty, the feedback section is hidden.
-const FEEDBACK_KEY="";
+const FEEDBACK_KEY="76e379ef-cda3-4924-a106-4df8e48f7688";
 const MAX_FEE_UI=100n; // matches MAX_FEE_BPS in the contract (1% per side)
 const ceilF=(a,b)=>(a*BigInt(b)+9999n)/10000n; // fee rounds up, same as the contract
 
