@@ -4,8 +4,7 @@ A non-custodial, AirSwap-style atomic swap for any EVM chain.
 The maker signs an order off-chain and shares a link. The taker fills it in one transaction.
 The contract never holds funds. Both transfers happen, or neither does.
 
-> **Status: not audited.** Do not use with real funds until the tests pass in CI
-> and an independent audit is done.
+> **Status: live**
 
 ## Layout
 | Path | What |
