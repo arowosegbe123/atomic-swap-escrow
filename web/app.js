@@ -377,7 +377,7 @@ $("fau").onclick=async()=>{
     if($("tkTok").value)describe("tkTok","tkInfo","token",true);
   }catch(e){say(friendly(e),"er")}
 };
-$("conn").onclick=async()=>{try{await connect();say("Connected","ok");wrapBal()}catch(e){say(e.message,"er")}};
+$("conn").onclick=async()=>{try{if(window.ethereum)say("Open your wallet and approve the connection…");await connect();say("Connected","ok");wrapBal()}catch(e){say(e.message,"er")}};
 $("netBtn").onclick=e=>{e.stopPropagation();const m=$("netMenu");const open=m.hidden;m.hidden=!open;$("netBtn").setAttribute("aria-expanded",open?"true":"false")};
 $("netMenu").onclick=e=>{const b=e.target.closest("button[data-id]");if(!b)return;closeNet();const sel=$("chainSel");if(sel.value===b.dataset.id)return;sel.value=b.dataset.id;sel.dispatchEvent(new Event("change"))};
 document.addEventListener("click",e=>{if(!e.target.closest(".netw"))closeNet()});
@@ -939,14 +939,23 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("tm").hidden)clo
 
 // ───────── init ─────────
 setMode("sell");setLock(false);
+const SILENT="Your wallet isn't answering. Open your wallet extension, unlock it, then reload this page.";
 (async()=>{
+  fillChainSel(); // draw the network list first, so a wallet that never answers can't leave it empty
   if(window.ethereum){
-    try{chainId=parseInt(await window.ethereum.request({method:"eth_chainId"}),16)}catch{}
-    await silentConnect();
-    window.ethereum.on&&window.ethereum.on("chainChanged",h=>onChain(parseInt(h,16)));
-    window.ethereum.on&&window.ethereum.on("accountsChanged",async a=>{if(!a||!a.length){signer=null;me=null;walletUI();return}await silentConnect();if(tab==="mine")loadMine()});
+    const eth=window.ethereum,wait=p=>Promise.race([p,new Promise(r=>setTimeout(()=>r("late"),2500))]);
+    if(eth.on){
+      eth.on("chainChanged",h=>onChain(parseInt(h,16)));
+      eth.on("accountsChanged",async a=>{if(!a||!a.length){signer=null;me=null;walletUI();return}await silentConnect();if(tab==="mine")loadMine()});
+    }
+    const ask=(async()=>{try{return parseInt(await eth.request({method:"eth_chainId"}),16)}catch{return 0}})();
+    const n=await wait(ask);
+    if(n==="late"){
+      say(SILENT,"wn");
+      ask.then(v=>{if($("st").textContent===SILENT)say("");if(v&&!chainId)onChain(v);silentConnect()});
+    }else{if(n)chainId=n;await wait(silentConnect())}
   }
-  fillChainSel();if(chainId)onChain(chainId);
+  if(chainId)onChain(chainId);
   fromHash();
 })();
 
