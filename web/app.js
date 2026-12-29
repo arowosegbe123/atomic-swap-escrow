@@ -2,15 +2,16 @@
 // For each chain: your deployed contract (swap), the stablecoins you passed to the constructor (stable),
 // verified tokens (t, includes the stablecoins), and optionally a public rpc for read-only calls.
 // Stablecoins here MUST match the constructor list of that chain's deployment (the contract enforces it).
+// `view` is a public read-only connection. It is used to show a deal to someone without a wallet, and to find a finished swap.
 // `show` (optional) changes how a verified token is displayed. Keep its real symbol as the key in `t`, so fakes using that symbol are still caught.
 const CHAINS={
- 1:{n:"Ethereum",x:"https://etherscan.io",swap:"0xa89c89134efc0dc264ed9383b851b7a513a4b1c5",rpc:"",wrap:{s:"WETH",n:"ETH",a:"0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2"},stable:["USDC","USDT"],t:{USDC:"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",USDT:"0xdAC17F958D2ee523a2206206994597C13D831ec7",DAI:"0x6B175474E89094C44Da98b954EedeAC495271d0F",WETH:"0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",WBTC:"0x2260FAC5E5542a773Aa44fBCfeDf7C193bc2C599"}},
- 56:{n:"BNB Chain",x:"https://bscscan.com",swap:"0xa89c89134efc0dc264ed9383b851b7a513a4b1c5",rpc:"",wrap:{s:"WBNB",n:"BNB",a:"0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c"},stable:["USDT","USDC"],t:{WBNB:"0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c",USDT:"0x55d398326f99059fF775485246999027B3197955",USDC:"0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d"}},
- 137:{n:"Polygon",x:"https://polygonscan.com",swap:"0xa89c89134efc0dc264ed9383b851b7a513a4b1c5",rpc:"",wrap:{s:"WPOL",n:"POL",a:"0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270",ok:["WPOL","WMATIC"]},stable:["USDC"],t:{USDC:"0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359",USDT:"0xc2132D05D31c914a87C6611C10748AEb04B58e8F",WMATIC:"0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270",WETH:"0x7ceB23fD6bC0adD59E62ac25578270cFf1b9f619"}},
+ 1:{n:"Ethereum",x:"https://etherscan.io",swap:"0xa89c89134efc0dc264ed9383b851b7a513a4b1c5",rpc:"",view:"https://ethereum-rpc.publicnode.com",wrap:{s:"WETH",n:"ETH",a:"0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2"},stable:["USDC","USDT"],t:{USDC:"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",USDT:"0xdAC17F958D2ee523a2206206994597C13D831ec7",DAI:"0x6B175474E89094C44Da98b954EedeAC495271d0F",WETH:"0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",WBTC:"0x2260FAC5E5542a773Aa44fBCfeDf7C193bc2C599"}},
+ 56:{n:"BNB Chain",x:"https://bscscan.com",swap:"0xa89c89134efc0dc264ed9383b851b7a513a4b1c5",rpc:"",view:"https://bsc-rpc.publicnode.com",wrap:{s:"WBNB",n:"BNB",a:"0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c"},stable:["USDT","USDC"],t:{WBNB:"0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c",USDT:"0x55d398326f99059fF775485246999027B3197955",USDC:"0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d"}},
+ 137:{n:"Polygon",x:"https://polygonscan.com",swap:"0xa89c89134efc0dc264ed9383b851b7a513a4b1c5",rpc:"",view:"https://polygon-bor-rpc.publicnode.com",wrap:{s:"WPOL",n:"POL",a:"0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270",ok:["WPOL","WMATIC"]},stable:["USDC"],t:{USDC:"0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359",USDT:"0xc2132D05D31c914a87C6611C10748AEb04B58e8F",WMATIC:"0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270",WETH:"0x7ceB23fD6bC0adD59E62ac25578270cFf1b9f619"}},
  42161:{n:"Arbitrum",x:"https://arbiscan.io",swap:"",rpc:"",wrap:{s:"WETH",n:"ETH",a:"0x82aF49447D8a07e3bd95BD0d56f35241523fBab1"},stable:["USDC","USDT"],t:{USDC:"0xaf88d065e77c8cC2239327C5EDb3A432268e5831",USDT:"0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9",WETH:"0x82aF49447D8a07e3bd95BD0d56f35241523fBab1"}},
  8453:{n:"Base",x:"https://basescan.org",swap:"",rpc:"",wrap:{s:"WETH",n:"ETH",a:"0x4200000000000000000000000000000000000006"},stable:["USDC"],t:{USDC:"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",WETH:"0x4200000000000000000000000000000000000006"}},
  10:{n:"Optimism",x:"https://optimistic.etherscan.io",swap:"",rpc:"",wrap:{s:"WETH",n:"ETH",a:"0x4200000000000000000000000000000000000006"},stable:["USDC","USDT"],t:{USDC:"0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85",USDT:"0x94b008aA00579c1307B0EF2c499aD98a8ce58e58",WETH:"0x4200000000000000000000000000000000000006"}},
- 4663:{n:"Robinhood Chain",x:"https://robinhoodchain.blockscout.com",logo:"robinhood.png.jpg",swap:"0xa89c89134efc0dc264ed9383b851b7a513a4b1c5",rpc:"",add:{rpc:"https://rpc.mainnet.chain.robinhood.com",cur:{name:"Ether",symbol:"ETH",decimals:18}},stable:["USDG","USDC"],show:{USDC:{s:"USDC (bridged)",n:"Bridged from Ethereum, not issued by Circle"}},t:{USDC:"0x80e0e24718dbFcad49ECAA6F1e6C89A190586cA8",USDG:"0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168"}},
+ 4663:{n:"Robinhood Chain",x:"https://robinhoodchain.blockscout.com",logo:"robinhood.png.jpg",swap:"0xa89c89134efc0dc264ed9383b851b7a513a4b1c5",rpc:"",view:"https://robinhood-rpc.publicnode.com",add:{rpc:"https://rpc.mainnet.chain.robinhood.com",cur:{name:"Ether",symbol:"ETH",decimals:18}},stable:["USDG","USDC"],show:{USDC:{s:"USDC (bridged)",n:"Bridged from Ethereum, not issued by Circle"}},t:{USDC:"0x80e0e24718dbFcad49ECAA6F1e6C89A190586cA8",USDG:"0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168"}},
  97:{n:"BNB Testnet (test only)",x:"https://testnet.bscscan.com",swap:"0x75cc37b8deb9ddfcc88a635df12f063e48b13adb",rpc:"https://bsc-testnet-rpc.publicnode.com",wrap:{s:"WBNB",n:"tBNB",a:"0xae13d989daC2f0dEbFf460aC112a837C89BAa7cd"},stable:["tUSD"],t:{tUSD:"0x1efcbd823c8b75b1d319f876e753fe0c2c92a63b",tAXN:"0x9de8a1f71d7d470fa82befd993cb6d99694663d3"},faucet:["tUSD","tAXN"]},
 };
 
@@ -78,9 +79,11 @@ function reader(){
   const c=CHAINS[chainId];
   if(c&&c.rpc)rp=new ethers.JsonRpcProvider(c.rpc);
   else if(window.ethereum)rp=new ethers.BrowserProvider(window.ethereum);
+  else if(c&&c.view)rp=viewer(chainId);
   else throw new Error("Open this page in a wallet browser (MetaMask, Rabby, Trust…).");
   rp._cid=chainId;return rp;
 }
+const viewer=id=>new ethers.JsonRpcProvider(CHAINS[id].view,id,{staticNetwork:true});
 function swapC(addr,runner){return new ethers.Contract(addr,SWAP,runner||reader())}
 function caddr(){const c=CHAINS[chainId],cfg=c&&c.swap;if(cfg)return cfg;if(ALLOW_CUSTOM_CONTRACT){const a=$("ca").value.trim();if(ethers.isAddress(a))return a;throw new Error("Enter the swap contract address")}throw new Error("This network isn't set up yet: no swap contract is configured for it.")}
 function trusted(p){if(ALLOW_CUSTOM_CONTRACT)return ethers.isAddress(p.c);const c=CHAINS[p.i];return !!(c&&c.swap&&String(p.c).toLowerCase()===c.swap.toLowerCase())}
@@ -515,16 +518,120 @@ $("mkb").onclick=async()=>{
 };
 $("cp").onclick=()=>{$("lnk").select();navigator.clipboard.writeText($("lnk").value);say("Link copied","ok")};
 
+// ───────── deal status and receipt ─────────
+const DST={open:["var(--ac)","M12 7v5l3.5 2"],ok:["var(--ok)","m8 12.5 3 3 5.5-6.5"],er:["var(--er)","m9 9 6 6M15 9l-6 6"],wn:["var(--wn)","M12 7v5l3.5 2"]};
+function banner(k,title,line){
+  const [col,d]=DST[k];
+  return `<div class="dst" data-k="${esc(title)}"><div style="color:${col}"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="${d}"/></svg><b>${esc(title)}</b></div><p>${esc(line)}</p></div>`;
+}
+function timeLeft(exp){
+  const m=Math.max(1,Math.floor((Number(exp)-Date.now()/1000)/60)),u=(n,w)=>n+" "+w+(n===1?"":"s");
+  return m>=2880?u(Math.floor(m/1440),"day"):m>=60?u(Math.floor(m/60),"hour"):u(m,"minute");
+}
+const grp=v=>{const [a,b]=v.split(".");return a.replace(/\B(?=(\d{3})+(?!\d))/g,",")+(b?"."+b:"")};
+const refIn=n=>{const v=BigInt(n)>>96n;return v&&v>>160n===0n?ethers.getAddress("0x"+v.toString(16).padStart(40,"0")):""};
+const dealKey=p=>p.i+":"+String(p.o.maker).toLowerCase()+":"+p.o.nonce;
+const dealLink=(p,x)=>location.origin+location.pathname+"#"+btoa(JSON.stringify({c:p.c,i:p.i,o:p.o,s:p.s,...(x?{x}:{})}));
+const isTx=h=>/^0x[0-9a-f]{64}$/i.test(String(h||""));
+const within=(pr,ms)=>Promise.race([pr,new Promise((_,j)=>setTimeout(()=>j(new Error("slow")),ms))]);
+// Reads one transaction and returns its details only if this site's contract really recorded THIS order in it.
+// So a wrong or invented transaction in a link can never produce a receipt.
+async function swapIn(pr,p,h){
+  const x=await pr.getTransactionReceipt(h);if(!x||x.status!==1)return null;
+  const I=new ethers.Interface(SWAP);
+  for(const l of x.logs){
+    if(l.address.toLowerCase()!==String(p.c).toLowerCase())continue;
+    let e=null;try{e=I.parseLog(l)}catch{}
+    if(!e||e.name!=="Swap"||e.args[0].toLowerCase()!==p.o.maker.toLowerCase()||e.args[2]!==BigInt(p.o.nonce))continue;
+    const b=await pr.getBlock(x.blockNumber).catch(()=>null);
+    return{h:x.hash,at:b?Number(b.timestamp):0,taker:e.args[1],fee:e.args[7]};
+  }
+  return null;
+}
+const SCOUT={1:"https://eth.blockscout.com",137:"https://polygon.blockscout.com",4663:"https://robinhoodchain.blockscout.com"};
+async function findSwap(p){
+  const c=CHAINS[p.i],prs=[reader()];if(c.view&&window.ethereum)prs.push(viewer(p.i));
+  const read=async h=>{if(isTx(h))for(const pr of prs)try{const d=await within(swapIn(pr,p,h),9000);if(d)return d}catch{}return null};
+  const saved=LS.get("receipts",{})[dealKey(p)];
+  let d=await read(p.x)||(saved!==p.x?await read(saved):null);
+  if(!d){ // no transaction known yet: look for it
+    const mk=ethers.zeroPadValue(p.o.maker,32),nn=ethers.toBeHex(BigInt(p.o.nonce),32),t0=ethers.id("Swap(address,address,uint256,address,uint256,address,uint256,uint256,address)");
+    for(const [pr,n] of [[prs[0],100000],[prs[prs.length-1],40000]]){
+      try{const sw=swapC(p.c,pr),lg=await within(pr.getBlockNumber().then(b=>sw.queryFilter(sw.filters.Swap(p.o.maker,null,p.o.nonce),Math.max(0,b-n))),9000);if(lg.length){d=await read(lg[0].transactionHash);if(d)break}}catch{}
+    }
+    if(!d&&SCOUT[p.i])try{
+      const j=await within(fetch(SCOUT[p.i]+"/api?module=logs&action=getLogs&fromBlock=0&toBlock=latest&address="+p.c+"&topic0="+t0+"&topic1="+mk+"&topic0_1_opr=and&topic3="+nn+"&topic0_3_opr=and&topic1_3_opr=and",{referrerPolicy:"no-referrer"}).then(x=>x.json()),9000);
+      for(const l of (Array.isArray(j.result)?j.result:[]).slice(0,5)){d=await read(l.transactionHash);if(d)break}
+    }catch{}
+  }
+  if(d&&saved!==d.h){const all=LS.get("receipts",{});all[dealKey(p)]=d.h;LS.set("receipts",Object.fromEntries(Object.entries(all).slice(-200)))}
+  return d;
+}
+// The receipt as plain rows [label, value, address or link]. The page and the saved picture both use these.
+function receiptRows(p,m,t,mS,d){
+  const o=p.o,S=BigInt(mS?o.makerAmount:o.takerAmount),T=BigInt(mS?o.takerAmount:o.makerAmount),st=mS?m:t,tt=mS?t:m,ta=mS?o.takerToken:o.makerToken;
+  const taker=d?d.taker:o.taker!==ZERO?o.taker:"",buyer=mS?o.maker:taker,seller=mS?taker:o.maker,half=d?d.fee/2n:0n;
+  const a=(v,k)=>grp(fmt(v,k.d))+" "+k.s,each=Number(ethers.formatUnits(S,st.d))/Number(ethers.formatUnits(T,tt.d));
+  const px=Number(each.toPrecision(6)).toLocaleString("en-US",{maximumFractionDigits:18}),rf=refIn(o.nonce),out=[];
+  out.push(["Traded",a(T,tt),ta,"t"],["Price",px+" "+st.s+" each, "+a(S,st)+" in total"]);
+  if(buyer)out.push(["Buyer",d?"paid "+a(S+half,st):"",buyer]);
+  if(seller)out.push(["Seller",d?"got "+a(S-half,st):"",seller]);
+  if(d)out.push(["Platform fee",half?a(d.fee,st)+", half from each side":"None"]);
+  if(rf)out.push(["Referred by",rf===ethers.getAddress(o.maker)?"the maker's own wallet":"",rf]);
+  out.push(["Network",CHAINS[p.i].n]);
+  if(d)out.push(["Transaction","",d.h,"x"]);
+  return out;
+}
+const when=d=>d&&d.at?new Date(d.at*1000).toLocaleString([],{dateStyle:"medium",timeStyle:"short"}):"";
+function receiptHtml(p,rows,d,busy){
+  const x=CHAINS[p.i].x;
+  return `<div class="rcpt"><div class="rh"><b>Swap receipt</b><span>${esc(when(d))}</span></div>`+rows.map(([k,v,a,ty])=>`<div class="kv"><span>${esc(k)}</span><span>${v?"<b>"+esc(v)+"</b>":""}${a?(v?"<br>":"")+"<code>"+esc(a)+"</code>":""}${ty==="t"?" "+tokLink(a):ty==="x"?` <a href="${x}/tx/${esc(a)}" target="_blank" rel="noopener noreferrer">view on explorer</a>`:""}</span></div>`).join("")
+    +(d?`<div class="row" style="margin-top:12px"><button type="button" class="g" id="rcS">Save receipt</button><button type="button" class="g" id="rcL">Copy link</button></div>`
+       :`<div class="h">${busy?"Looking up the transaction…":"The transaction details could not be found from here. Ask the person who filled it for their receipt link."}</div>`)+`</div>`;
+}
+async function saveReceipt(p,rows,d,bad){
+  const W=1080,P=64,c=document.createElement("canvas"),g=c.getContext("2d"),sans='Inter,system-ui,-apple-system,"Segoe UI",sans-serif',mono='"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace';
+  const all=[...rows,...bad.map(b=>["Warning",b])],split=(s,f,w)=>{g.font=f;const o=[];let l="";for(const q of s.split(" ")){const n=l?l+" "+q:q;if(l&&g.measureText(n).width>w){o.push(l);l=q}else l=n}o.push(l);return o};
+  const cut=a=>a.length>44?[a.slice(0,34),a.slice(34)]:[a];
+  const L=all.map(([k,v,a])=>({k,v:v?split(v,"600 30px "+sans,660):[],a:a?cut(a):[]}));
+  c.width=W;c.height=250+L.reduce((n,x)=>n+44+x.v.length*42+x.a.length*36,0)+90;
+  g.fillStyle="#fff";g.fillRect(0,0,c.width,c.height);g.textBaseline="top";
+  g.fillStyle="#2358e6";g.font="700 34px "+sans;g.fillText("OneMinutesDex",P,60);
+  g.fillStyle="#121723";g.font="700 50px "+sans;g.fillText("Swap receipt",P,116);
+  g.fillStyle="#566074";g.font="400 28px "+sans;g.textAlign="right";g.fillText(when(d),W-P,136);
+  let y=210;
+  for(const x of L){
+    g.fillStyle="#dce2ec";g.fillRect(P,y,W-2*P,2);y+=22;
+    g.textAlign="left";g.fillStyle="#566074";g.font="400 28px "+sans;g.fillText(x.k,P,y+2);g.textAlign="right";
+    g.fillStyle=x.k==="Warning"?"#c0262d":"#121723";g.font="600 30px "+sans;for(const l of x.v){g.fillText(l,W-P,y);y+=42}
+    g.fillStyle="#566074";g.font="400 24px "+mono;for(const l of x.a){g.fillText(l,W-P,y+4);y+=36}
+    y+=22;
+  }
+  g.textAlign="left";g.fillStyle="#566074";g.font="400 24px "+sans;g.fillText("Check it on the explorer: "+CHAINS[p.i].x.replace("https://","")+", using the transaction above.",P,y+24);
+  const b=await new Promise(z=>c.toBlob(z,"image/png")),name="OneMinutesDex-receipt-"+d.h.slice(2,10)+".png",f=new File([b],name,{type:"image/png"});
+  if(matchMedia("(pointer: coarse)").matches&&navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f]})}catch(e){if(e.name!=="AbortError")throw e}return}
+  const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+  say("Receipt saved to your downloads","ok");
+}
+const copyText=async(t,m)=>{try{await navigator.clipboard.writeText(t);say(m,"ok")}catch{say("Could not copy. Copy the address of this page instead.","er")}};
+
 // ───────── fill (taker) ─────────
 // Every load gets a number. A slower, older load must never draw over a newer one, and the button only acts on
 // the order that is actually on screen (`shown`), never on one that is still loading.
-let fillSeq=0,shown=null;
+let fillSeq=0,shown=null,openNow=null;
+// While an open deal is on screen, look again every 20 seconds so "Open" does not stay up after it is filled or cancelled.
+setInterval(async()=>{
+  const p=openNow;if(!p||p!==shown||busyFill||document.hidden||chainId!==p.i)return;
+  try{const [st,ck]=await Promise.all([swapC(p.c).orderState(p.o.maker,p.o.nonce),swapC(p.c).check(p.o,p.s)]);if(p===openNow&&p===shown&&!busyFill&&(st[0]>0n||st[1]||st[2]||!ck[0]))openFill(p)}catch{}
+},20000);
+let busyFill=false;
 async function openFill(p){
-  const seq=++fillSeq,stale=()=>seq!==fillSeq;shown=null;
+  const seq=++fillSeq,stale=()=>seq!==fillSeq;shown=null;openNow=null;
   loaded=p;$("fl").style.display="block";$("fb").style.display="block";$("fillbox").innerHTML="";$("fx").style.display="none";
   if(!trusted(p)){$("det").innerHTML=`<div class="er"><b>Stop.</b> This link points to a swap contract this site does not recognise (<code>${esc(p.c)}</code>). It could be a scam. Do not approve or sign anything. Ask the sender for a new link.</div>`;$("fb").style.display="none";return}
+  if(chainId!==p.i&&!window.ethereum&&CHAINS[p.i].view){onChain(p.i);return} // no wallet: show the deal read-only (this loads it again)
   if(chainId!==p.i){
-    $("det").innerHTML=`<div class="h">This order is on another network (chain ${esc(p.i)}).</div>`;
+    $("det").innerHTML=`<div class="h">This order is on ${esc(CHAINS[p.i]?CHAINS[p.i].n:"another network (chain "+p.i+")")}. Switch to see it.</div>`;
     $("fb").textContent="Switch network";$("fb").onclick=async()=>{try{await switchChain(p.i)}catch(e){say(e.shortMessage||e.message,"er")}};return;
   }
   $("fb").textContent="Approve & swap";$("fb").onclick=doFill;$("fb").style.display="none";$("det").innerHTML='<div class="h">Loading order…</div>';
@@ -544,26 +651,36 @@ async function openFill(p){
     let w="";for(const [r,s,a] of [[rm,m.s,o.makerToken],[rt,t.s,o.takerToken]])if(r.lv!=="ok")w+=`<div class="${r.lv==="danger"?"er":"wn"}" style="font-size:13px;margin-top:6px">${esc(s)} (${esc(short(a))}): ${esc(r.m)}${r.lv==="danger"?"":` <button type="button" class="g sm impbtn" data-a="${esc(a)}">${isSaved(a)?"Remove import":"Import"}</button>`}</div>`;
     $("det").innerHTML=rows.map(([k,v])=>`<div class="kv"><span>${k}</span><span>${v}</span></div>`).join("")+w;
     fillLogos();
-    let filler=null;
-    if(!valid&&ost[0]>0n){
-      if(o.taker!==ZERO)filler=o.taker;
-      else{try{const lg=await sw.queryFilter(sw.filters.Swap(o.maker,null,o.nonce),-100000);if(lg.length)filler=lg[0].args[1]}catch{}}
-      if(stale())return;
+    const past=Math.floor(Date.now()/1000)>Number(o.expiry);
+    if(!valid&&!ost[1]&&!ost[2]&&ost[0]>0n){
+      const bad=[[rm,m.s],[rt,t.s]].filter(([x])=>x.lv==="danger").map(([x,y])=>y+": "+x.m.replace(/^[^A-Za-z]+/,"")),warn=bad.map(b=>`<div class="er" style="font-size:13px;margin-top:8px">${esc(b)}</div>`).join("");
+      const draw=(d,busy)=>{
+        const rs=receiptRows(p,m,t,mS,d),tk=d?d.taker:o.taker,ours=!!me&&[o.maker,tk].some(a=>a.toLowerCase()===me.toLowerCase());
+        $("det").innerHTML=banner("ok","Filled","Both sides have been paid. This deal is closed.")+receiptHtml(p,rs,d,busy)+warn+(ours?`<button class="g fbgo" type="button">Tell us how it went</button>`:"");
+        if(d){$("rcS").onclick=()=>saveReceipt(p,rs,d,bad).catch(()=>say("Could not save the picture. Take a screenshot instead.","er"));$("rcL").onclick=()=>copyText(dealLink(p,d.h),"Receipt link copied")}
+      };
+      $("fb").style.display="none";draw(null,true);
+      const d=await findSwap(p).catch(()=>null);if(!stale())draw(d,false);
+      return;
     }
-    const mine=!!(filler&&me&&filler.toLowerCase()===me.toLowerCase());
-    if(!valid&&ost[0]>0n){
-      $("det").innerHTML+=mine
-        ?`<div class="ok" style="margin-top:10px"><b>✓ Swap complete.</b> You filled this order and the tokens have been exchanged. There is nothing more to do.<br><button class="g fbgo" type="button" style="margin-top:10px">Tell us how it went</button></div>`
-        :(filler?`<div class="wn" style="margin-top:10px"><b>This order has already been filled</b> by <code>${esc(filler)}</code>. If that is your wallet, the swap is complete. Connect it to see this confirmed.</div>`
-                :`<div class="wn" style="margin-top:10px"><b>This order has already been filled</b>, so it is closed.</div>`);
+    const top=(k,ti,li)=>{$("det").innerHTML=banner(k,ti,li)+$("det").innerHTML};
+    if(!valid){
+      if(ost[1])top("er","Cancelled","The maker cancelled this deal. No tokens moved.");
+      else if(ost[2])top("er","Rejected","The other side turned this deal down, so it is closed for good. No tokens moved.");
+      else if(past)top("wn","Expired","Nobody filled it in time. No tokens moved.");
+      else if(isPaused)top("wn","Paused","New swaps are paused on this network right now.");
+      else if(BigInt(bps)>BigInt(o.maxFeeBps))top("wn","Can't be filled","The platform fee is now above the maker's signed limit.");
+      else top("wn","Can't be filled right now","The maker may no longer hold enough "+m.s+", or may have removed the approval.");
       $("fb").style.display="none";return}
-    if(!valid){$("det").innerHTML+=`<div class="er" style="margin-top:10px">${isPaused?"New swaps are paused on this network right now.":ost[1]?"The maker cancelled this order, so it can no longer be filled.":ost[2]?"The taker rejected this order, so it is closed for good.":ost[0]>0n?"This order has already been filled, so it is closed.":(Math.floor(Date.now()/1000)>Number(o.expiry))?"This order has expired.":(BigInt(bps)>BigInt(o.maxFeeBps))?"The platform fee is now above the maker's signed limit, so this order can't be filled.":"This order can't be filled right now: the maker may no longer hold enough "+esc(m.s)+" or may have removed the approval."}</div>`;$("fb").style.display="none";return}
+    top("open","Open","Waiting for "+(o.taker===ZERO?"someone":short(o.taker))+" to fill it. Expires in "+timeLeft(o.expiry)+".");
+    openNow=p;
     $("fillbox").innerHTML=`<label class="chk"><input type="checkbox" id="ack3"><span>I have checked both token addresses above (on a block explorer if needed) and they are the right tokens.</span></label>`;
     shown=p;$("fb").style.display="block";
     if(o.taker!==ZERO){$("fx").style.display="block";$("fx").onclick=rejectOrder}
   }catch(e){if(stale())return;$("fb").style.display="none";$("det").innerHTML=`<div class="er">Could not load this order. Check the network.</div>`}
 }
 async function doFill(){
+  if(busyFill)return;busyFill=true;
   try{
     const p=shown,same=()=>{if(!p||shown!==p)throw new Error("The order on screen changed. Check it again, then press the button once more.")};same();
     if(!$("ack3")||!$("ack3").checked)throw new Error("Check both token addresses above, then tick the box to confirm.");
@@ -581,9 +698,10 @@ async function doFill(){
     say("Checking that the swap will go through…");
     await sw.swap.staticCall(o,p.s,minRecv); // dry run: reverts here (before you pay gas) if anything is wrong
     same();say("Confirm the swap in your wallet…");
-    const tx=await sw.swap(o,p.s,minRecv);say("Swapping… "+tx.hash);await tx.wait();
+    const tx=await sw.swap(o,p.s,minRecv);say("Swapping… "+tx.hash);const rc=await tx.wait();
+    p.x=(rc&&rc.hash)||tx.hash; // so the receipt opens straight away, and its link carries the transaction
     say("Done! Swap complete.","ok");if(loaded===p)openFill(p);
-  }catch(e){say(friendly(e),"er")}
+  }catch(e){say(friendly(e),"er")}finally{busyFill=false}
 }
 $("fc").onclick=()=>{$("fl").style.display="none";loaded=null;shown=null;fillSeq++;history.replaceState(null,"",location.pathname+location.search)};
 async function rejectOrder(){
@@ -628,9 +746,10 @@ async function loadMine(){
       const open=s.k.startsWith("Open");
       d.innerHTML=`<div class="t"><div>Give <b>${esc(fmt(o.makerAmount,m.d))} ${esc(m.s)}</b> for <b>${esc(fmt(o.takerAmount,t.d))} ${esc(t.s)}</b></div><b class="${s.c}">${esc(s.k)}</b></div>
       <div class="h" style="margin-top:6px">${o.taker!==ZERO?`<span class="tag">locked to ${esc(short(o.taker))}</span>`:""}Expires ${esc(new Date(Number(o.expiry)*1000).toLocaleString())}</div>
-      <div class="row" style="margin-top:8px"><button class="g sm" data-a="link">Copy link</button>${open?`<button class="g sm" data-a="cancel">Cancel order</button>`:`<button class="g sm" data-a="rm">Remove</button>`}${s.k!=="Filled"?`<button class="g sm" data-a="revoke">Revoke approval</button>`:""}</div>${s.c==="wn"&&open?`<div class="h">Check your token balance and approval, or whether the platform fee went above your limit.</div>`:""}`;
+      <div class="row" style="margin-top:8px"><button class="g sm" data-a="link">Copy link</button>${open?`<button class="g sm" data-a="cancel">Cancel order</button>`:s.k==="Filled"?`<button class="g sm" data-a="rc">Receipt</button><button class="g sm" data-a="rm">Remove</button>`:`<button class="g sm" data-a="rm">Remove</button>`}${s.k!=="Filled"?`<button class="g sm" data-a="revoke">Revoke approval</button>`:""}</div>${s.c==="wn"&&open?`<div class="h">Check your token balance and approval, or whether the platform fee went above your limit.</div>`:""}`;
       const rv=d.querySelector('[data-a="revoke"]');if(rv)rv.onclick=()=>revokeApproval(p);
       d.querySelector('[data-a="link"]').onclick=()=>{navigator.clipboard.writeText(location.href.split("#")[0]+"#"+btoa(JSON.stringify({c:p.c,i:p.i,o:p.o,s:p.s})));say("Link copied","ok")};
+      const rc=d.querySelector('[data-a="rc"]');if(rc)rc.onclick=()=>{openFill({c:p.c,i:p.i,o:p.o,s:p.s});$("fl").scrollIntoView({behavior:"smooth",block:"start"})};
       const b=d.querySelector('[data-a="cancel"]');if(b)b.onclick=()=>cancelOrder(p);
       const r=d.querySelector('[data-a="rm"]');if(r)r.onclick=()=>{LS.set("orders",LS.get("orders",[]).filter(x=>!(x.o.nonce===o.nonce&&x.o.maker===o.maker)));loadMine()};
     }catch{d.innerHTML=`<div class="h">Could not read this order's status.</div>`}
