@@ -167,7 +167,7 @@ async function orderCard(o,name){
   const [m,t]=await Promise.all([tok(o.makerToken),tok(o.takerToken)]);
   const c=CHAINS[chainId],giveSt=!!c&&c.stable.some(k=>sameA(c.t[k],o.makerToken)); // price is always "stablecoin per token"
   const g=Number(fmt(o.makerAmount,m.d)),r=Number(fmt(o.takerAmount,t.d)),pr=giveSt?g/r:r/g;
-  const price="Price: 1 "+(giveSt?t.s:m.s)+" = "+pr.toPrecision(6).replace(/(\.\d*?)0+$/,"$1").replace(/\.$/,"")+" "+(giveSt?m.s:t.s);
+  const price="Price: 1 "+(giveSt?t.s:m.s)+" = "+price6(pr)+" "+(giveSt?m.s:t.s);
   return{head:name+": give "+fmt(o.makerAmount,m.d)+" "+m.s+" for "+fmt(o.takerAmount,t.d)+" "+t.s,lines:[price,...(o.expiry?["Expires "+new Date(Number(o.expiry)*1000).toLocaleString()]:[])]};
 }
 // What one open order can take from the maker's wallet at most: the amount, plus the fee at its signed limit if it gives the stablecoin.
@@ -203,6 +203,8 @@ function friendly(e){
 }
 function tokLink(a){const x=CHAINS[chainId]&&CHAINS[chainId].x;return x?`<a href="${x}/token/${esc(a)}" target="_blank" rel="noopener noreferrer">view on explorer</a>`:""}
 const short=a=>a.slice(0,6)+"…"+a.slice(-4);
+// Price with 6 significant digits. Only zeros after the decimal point are trimmed: 100000 must never become 1.
+const price6=x=>x.toPrecision(6).replace(/(\.\d*?)0+(?=$|e)/,"$1").replace(/\.(?=$|e)/,"");
 const fmt=(v,d)=>{const s=ethers.formatUnits(v,d);return s.includes(".")?s.replace(/\.?0+$/,""):s};
 
 // ───────── logos + saved tokens ─────────
@@ -432,7 +434,7 @@ function setMode(m){
 async function describe(inp,out,role,force){
   const a=$(inp).value.trim(),o=$(out);
   if(!force&&ethers.isAddress(a)&&o.dataset.ok==="1"&&o.dataset.a===a.toLowerCase())return;
-  delete o.dataset.ok;o.className="sinfo";o.textContent="";
+  delete o.dataset.ok;o.className="sinfo";o.textContent="";if(role!=="stable"){$("imp").style.display="none";$("imp").innerHTML=""}
   if(!ethers.isAddress(a))return;
   const cid=chainId,old=()=>chainId!==cid||$(inp).value.trim()!==a; // the network or token changed while this was loading
   try{
@@ -474,19 +476,22 @@ $("rf").addEventListener("input",refHint);
 {const q=new URLSearchParams(location.search).get("ref");if(q&&ethers.isAddress(q))$("rf").value=ethers.getAddress(q)}
 let ntSeq=0;
 async function notice(){
-  const seq=++ntSeq;
+  const seq=++ntSeq;let T=$("tkTok").value.trim(),S=$("stTok").value.trim();
   $("ack").checked=false;$("ack2").checked=false;$("ack").disabled=true;$("ackHint").style.display="";ntOpened=false;lastNotice=null;$("risk").style.display="none";
-  const box=$("nt"),T=$("tkTok").value.trim(),S=$("stTok").value.trim(),ca=$("ca").value.trim();
+  const box=$("nt"),ca=$("ca").value.trim();
   if(!window.ethereum||![ca,T,S].every(ethers.isAddress)||!(parseFloat($("tkAmt").value)>0)||!(parseFloat($("stAmt").value)>0)){box.style.display="none";$("pr").textContent="";return}
   try{
     const sw=swapC(ca);
-    const [tt,st,okS,bps]=await Promise.all([tok(T),tok(S),sw.isStable(S),sw.currentFee()]);
+    let [tt,st,okS,bps,okT]=await Promise.all([tok(T),tok(S),sw.isStable(S),sw.currentFee(),sw.isStable(T)]);
     if(seq!==ntSeq)return; // the form changed while this was loading
     if(!okS){lastNotice={err:"That stablecoin is not accepted on this network's contract."};box.innerHTML="<b>Not allowed:</b> the stablecoin side must be one of the stablecoins accepted on this network.";box.style.display="block";return}
-    const tA=ethers.parseUnits($("tkAmt").value.trim(),tt.d),sA=ethers.parseUnits($("stAmt").value.trim(),st.d);
-    const sell=mode==="sell";const capBps=($("hi").checked&&MAX_FEE_UI>bps)?MAX_FEE_UI:bps;const pct=Number(bps)/100,pctCap=Number(capBps)/100;
-    $("pr").textContent="1 "+tt.s+" = "+(parseFloat($("stAmt").value)/parseFloat($("tkAmt").value)).toPrecision(6).replace(/\.?0+$/,"")+" "+st.s;
+    if(sameA(T,S)){lastNotice={err:"Choose two different tokens."};box.textContent=lastNotice.err;box.style.display="block";return}
+    let tA=ethers.parseUnits($("tkAmt").value.trim(),tt.d),sA=ethers.parseUnits($("stAmt").value.trim(),st.d);
+    let sell=mode==="sell";const capBps=($("hi").checked&&MAX_FEE_UI>bps)?MAX_FEE_UI:bps;const pct=Number(bps)/100,pctCap=Number(capBps)/100;
+    $("pr").textContent="1 "+tt.s+" = "+price6(parseFloat($("stAmt").value)/parseFloat($("tkAmt").value))+" "+st.s;
     $("tFee").textContent=pct+"% per side, paid in stablecoin ("+pct*2+"% in total)";
+    // Two stablecoins: the contract always takes the fee in the MAKER's token, so this is an order that gives a stablecoin.
+    if(sell&&okT){[T,S]=[S,T];[tt,st]=[st,tt];[tA,sA]=[sA,tA];sell=false}
     const half=ceilF(sA,bps),halfW=ceilF(sA,capBps),fee=sell?0n:halfW; // fee = extra the maker must approve on top
     const SY=esc(st.s),TS=esc(tt.s);
     const recv=sell?st:tt;let minRecv=sell?sA-halfW:tA;
@@ -759,12 +764,15 @@ function statusOf(o,st){
   if(now>Number(o.expiry))return{k:"Expired",c:"wn"};
   return{k:"Open",c:""};
 }
+let mineSeq=0; // a slower, older load must never add its orders to a newer list
 async function loadMine(){
+  const seq=++mineSeq;
   const el=$("mine"),all=LS.get("orders",[]),mine=all.filter(p=>p.i===chainId);
   if(!chainId){el.innerHTML=`<div class="h">Connect your wallet first.</div>`;return}
   if(!mine.length){el.innerHTML=`<div class="h">No orders on this network yet.${all.length?" ("+all.length+" on other networks)":""}</div>`;return}
   el.innerHTML="";
   for(const p of mine){
+    if(seq!==mineSeq)return;
     const o=p.o,d=document.createElement("div");d.className="ob";el.appendChild(d);
     try{
       if(!trusted(p)){d.innerHTML=`<div class="h">Order for a contract this site doesn't recognise. Ignored.</div>`;continue}
