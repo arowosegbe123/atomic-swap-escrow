@@ -168,7 +168,7 @@ input.amt:focus-visible{outline-offset:4px;border-radius:8px}
 .trow .bal{font:500 13px var(--mono);color:var(--mut);flex:none}
 .trow button.act{width:auto;flex:none;min-height:34px;margin:0;padding:4px 14px;border:1px solid var(--line);border-radius:999px;background:var(--raised);color:var(--tx);font:600 13px var(--sans)}
 .msg{padding:14px 6px;color:var(--mut);font-size:14.5px}
-#timp{display:none;margin-top:8px}
+#timp{display:none;margin-top:8px;overflow:auto;min-height:0;overscroll-behavior:contain}
 #impF{display:none;margin-top:8px}
 .impcard{border:1px solid var(--line);border-radius:14px;background:var(--raised);padding:14px}
 .impcard .hd{display:flex;align-items:center;gap:8px;font-size:17px;margin-bottom:6px}
@@ -204,7 +204,7 @@ body.nofb .fbgo{display:none}
   <div class="brand"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 10h17M17 5l5 5-5 5"/><path d="M23 18H6M11 13l-5 5 5 5"/></svg><span>OneMinutesDex</span></div>
   <div class="netw"><select id="chainSel" aria-label="Network" tabindex="-1" aria-hidden="true"></select><button type="button" class="netbtn" id="netBtn" aria-haspopup="listbox" aria-expanded="false" aria-label="Choose network"></button><div class="netmenu" id="netMenu" role="listbox" aria-label="Networks" hidden></div></div>
   <button class="pill pri" id="conn" type="button">Connect wallet</button>
-  <button class="pill" id="wal" type="button" style="display:none" aria-label="Connected wallet. Tap to copy the address."><span class="dot"></span><span id="walTxt"></span></button>
+  <button class="pill" id="wal" type="button" style="display:none" aria-label="Connected wallet. Tap to copy the address or disconnect." aria-haspopup="dialog"><span class="dot"></span><span id="walTxt"></span></button>
   <button class="pill ic" id="th" type="button" aria-label="Switch light or dark theme"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg></button>
 </header>
 <input id="ca" type="hidden">

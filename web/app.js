@@ -369,9 +369,11 @@ function onChain(id){
 }
 async function connect(){
   if(!window.ethereum)throw new Error("No wallet found. Open this page in a wallet browser (MetaMask, Rabby, Trust…).");
+  // After Disconnect, ask the wallet to show its account list again. Wallets without this feature just connect as usual.
+  if(LS.get("off",0)){try{await window.ethereum.request({method:"wallet_requestPermissions",params:[{eth_accounts:{}}]})}catch(e){if(e&&e.code===4001)throw e}}
   const acc=await window.ethereum.request({method:"eth_requestAccounts"});
   if(!acc||!acc.length)throw new Error("No wallet account was shared with this page.");
-  signer=new ethers.JsonRpcSigner(new ethers.BrowserProvider(window.ethereum),ethers.getAddress(acc[0]));me=signer.address;walletUI();
+  signer=new ethers.JsonRpcSigner(new ethers.BrowserProvider(window.ethereum),ethers.getAddress(acc[0]));me=signer.address;LS.set("off",0);walletUI();
   let n=await askChain();
   // The visitor already chose a network, picked a token or opened a deal here: ask the wallet to move to that network.
   if(n!==chainId&&(pick||$("tkTok").value)&&CHAINS[chainId]&&CHAINS[chainId].swap){
@@ -520,7 +522,7 @@ async function notice(){
     box.innerHTML=`<p style="margin:0">${sum} <a href="#" id="ntRm">…read more</a></p><div id="ntMore" hidden style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)">${more}</div>`;box.style.display="block";
   }catch(e){if(seq!==ntSeq)return;box.style.display="block";box.textContent="Could not load fee details. Check the contract address and that your wallet is on the right network."}
 }
-["ca","tkTok","stTok","tkAmt","stAmt","tk"].forEach(id=>$(id).addEventListener("input",()=>{clearTimeout(nt_t);nt_t=setTimeout(notice,400)}));
+["ca","tkTok","stTok","tkAmt","stAmt","tk"].forEach(id=>$(id).addEventListener("input",()=>{if($("st").className==="er")say("");clearTimeout(nt_t);nt_t=setTimeout(notice,400)}));
 
 $("mkb").onclick=async()=>{
   try{
@@ -964,7 +966,7 @@ $("rv").onclick=async()=>{
     if(!L||L.err)throw new Error((L&&L.err)||($("nt").style.display==="block"&&$("nt").textContent.startsWith("Could not")?$("nt").textContent:"Choose both tokens and enter both amounts first."));
     if(locked){const t=$("tk").value.trim();if(!ethers.isAddress(t))throw new Error("Enter the wallet address that is allowed to fill this order.");if(t.toLowerCase()===me.toLowerCase())throw new Error("You can't lock an order to your own wallet.")}
     const secs=Math.round(parseFloat($("ex").value)*Number($("exu").value));if(!(secs>=300&&secs<=604800))throw new Error("Expiry must be between 5 minutes and 1 week (7 days).");
-    goStep(2);
+    say("");goStep(2); // an old error must not stay on screen once the order is fine
   }catch(e){say(friendly(e),"er")}
 };
 $("bk1").onclick=()=>goStep(1);
@@ -983,8 +985,24 @@ function walletUI(){
   if(on){$("walTxt").textContent=short(me);$("wal").title=me}
   $("mkW").textContent=on?short(me)+" (you)":"Not connected";
 }
-$("wal").onclick=async()=>{if(!me)return;try{await navigator.clipboard.writeText(me)}catch{}say("Connected wallet: "+me+" (address copied)","ok")};
+// Clears the wallet from the page and redraws whatever depended on it.
+function forgetWallet(){
+  signer=null;me=null;walletUI();
+  if(step===2)goStep(1);
+  notice();wrapBal();if(loaded)openFill(loaded);if(tab==="mine")loadMine();
+}
+$("wal").onclick=async()=>{
+  if(!me)return;
+  const v=await ask("Your wallet",[me,"Disconnecting removes this wallet from the page. It doesn't cancel open orders or remove token approvals."],[],[["off","Disconnect"],["copy","Copy address","g"],[null,"Close","g"]]);
+  if(v==="copy"){const a=me;try{await navigator.clipboard.writeText(a);sayOk("Address copied")}catch{say("Your wallet address: "+a)}return}
+  if(v!=="off"||!me)return;
+  if(busyFill){say("A swap is still in progress. Finish or reject it in your wallet first.","wn");return}
+  LS.set("off",1);forgetWallet();sayOk("Wallet disconnected");
+  // Also ask the wallet to drop its permission for this site. Some wallets don't support this; the page stays disconnected either way.
+  try{await window.ethereum.request({method:"wallet_revokePermissions",params:[{eth_accounts:{}}]})}catch{}
+};
 async function silentConnect(){
+  if(LS.get("off",0))return; // the visitor pressed Disconnect: stay disconnected until they press Connect wallet
   if(!window.ethereum)return;
   try{const a=await window.ethereum.request({method:"eth_accounts"});
     if(a&&a.length){signer=new ethers.JsonRpcSigner(new ethers.BrowserProvider(window.ethereum),ethers.getAddress(a[0]));me=signer.address;walletUI();wrapBal()}}catch{}
@@ -1087,7 +1105,7 @@ const SILENT="Your wallet isn't answering. Open your wallet extension, unlock it
     const eth=window.ethereum,usable=()=>walletChain&&(me||(CHAINS[walletChain]&&CHAINS[walletChain].swap));
     if(eth.on){
       eth.on("chainChanged",h=>follow(parseInt(h,16)));
-      eth.on("accountsChanged",async a=>{if(!a||!a.length){signer=null;me=null;walletUI();return}await silentConnect();if(tab==="mine")loadMine()});
+      eth.on("accountsChanged",async a=>{if(!a||!a.length){if(me)forgetWallet();return}await silentConnect();if(tab==="mine")loadMine()});
     }
     let ready=false;
     const ask=askChain().then(n=>{walletChain=n||null;rp=null},()=>{}).then(()=>{ready=true;if($("st").textContent===SILENT)say("")});
