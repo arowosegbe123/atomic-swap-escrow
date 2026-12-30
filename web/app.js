@@ -194,7 +194,7 @@ async function ensureAllowance(tokenAddr,spender,need,label,next){
 }
 function friendly(e){
   const n=e.revert&&e.revert.name;
-  const M={ReceivedTooLittle:"Stopped: one side would have received less than agreed (a token probably takes its own fee on every transfer). Nothing moved. If you accept receiving less, tick the transfer-fee box and set the %.",
+  const M={ReceivedTooLittle:"Stopped: one side would have received less than agreed (a token probably takes its own fee on every transfer). Nothing moved. Tokens that charge their own transfer fee can't be traded on this page.",
     OrderClosed:"This order was already filled or cancelled (for open orders, a bot may have filled it first).",SwapsPaused:"New swaps are paused on this network right now.",
     FeeAboveMakerLimit:"The platform fee is now higher than the maker agreed to. The maker must sign a new order.",Expired:"This order has expired.",NotTaker:"This order is locked to a different wallet.",
     NoStablecoin:"One token in the pair must be an accepted stablecoin, and this one no longer is.",BadSignature:"The order's signature is invalid.",
@@ -479,13 +479,17 @@ async function notice(){
   const seq=++ntSeq;let T=$("tkTok").value.trim(),S=$("stTok").value.trim();
   $("ack").checked=false;$("ack2").checked=false;$("ack").disabled=true;$("ackHint").style.display="";ntOpened=false;lastNotice=null;$("risk").style.display="none";
   const box=$("nt"),ca=$("ca").value.trim();
+  const stop=m=>{lastNotice={err:m};$("pr").textContent="";box.textContent=m;box.style.display="block"};
+  // Never guess what a comma means: 1,000 could be one thousand or one.
+  if([$("tkAmt"),$("stAmt")].some(x=>!/^\d*\.?\d*$/.test(x.value.trim()))){stop("Write amounts with digits only and a dot for decimals, for example 1000.5 (no commas or spaces).");return}
   if(!window.ethereum||![ca,T,S].every(ethers.isAddress)||!(parseFloat($("tkAmt").value)>0)||!(parseFloat($("stAmt").value)>0)){box.style.display="none";$("pr").textContent="";return}
   try{
     const sw=swapC(ca);
     let [tt,st,okS,bps,okT]=await Promise.all([tok(T),tok(S),sw.isStable(S),sw.currentFee(),sw.isStable(T)]);
     if(seq!==ntSeq)return; // the form changed while this was loading
     if(!okS){lastNotice={err:"That stablecoin is not accepted on this network's contract."};box.innerHTML="<b>Not allowed:</b> the stablecoin side must be one of the stablecoins accepted on this network.";box.style.display="block";return}
-    if(sameA(T,S)){lastNotice={err:"Choose two different tokens."};box.textContent=lastNotice.err;box.style.display="block";return}
+    if(sameA(T,S)){stop("Choose two different tokens.");return}
+    for(const [i,k] of [["tkAmt",tt],["stAmt",st]])if(($(i).value.trim().split(".")[1]||"").length>k.d){stop(k.s+" allows at most "+k.d+" decimal places. Shorten the amount.");return}
     let tA=ethers.parseUnits($("tkAmt").value.trim(),tt.d),sA=ethers.parseUnits($("stAmt").value.trim(),st.d);
     let sell=mode==="sell";const capBps=($("hi").checked&&MAX_FEE_UI>bps)?MAX_FEE_UI:bps;const pct=Number(bps)/100,pctCap=Number(capBps)/100;
     $("pr").textContent="1 "+tt.s+" = "+price6(parseFloat($("stAmt").value)/parseFloat($("tkAmt").value))+" "+st.s;
