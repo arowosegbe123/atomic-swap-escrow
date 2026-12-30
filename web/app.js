@@ -541,11 +541,12 @@ $("mkb").onclick=async()=>{
     say("Sign the order in your wallet (free, no gas)…");
     const sig=await signer.signTypedData({name:"AtomicSwap",version:"1",chainId,verifyingContract:ca},TYPES,order);
     const o=Object.fromEntries(Object.entries(order).map(([k,v])=>[k,typeof v==="bigint"?v.toString():v]));
-    const p={c:ca,i:chainId,o,s:sig};
+    const fo=counter&&counter.c===ca&&counter.i===chainId&&sameA(taker,counter.o.maker)&&sameA(makerToken,counter.o.takerToken)&&sameA(takerToken,counter.o.makerToken)?{o:counter.o,s:counter.s}:null;
+    const p={c:ca,i:chainId,o,s:sig,...(fo?{q:fo}:{})};counter=null;
     const link=location.origin+location.pathname+"#"+btoa(JSON.stringify(p));
     $("lnk").value=link;$("out").style.display="block";setShare(link);goStep(3);
     const mine=LS.get("orders",[]);mine.unshift({...p,vis:taker!==ZERO?"locked":"link",at:Date.now()});LS.set("orders",mine.slice(0,200));
-    const msg=taker!==ZERO?"Order locked to "+short(taker)+". Send them the link.":"Anyone with the link can fill this order.";
+    const msg=fo?"Counter-offer ready for "+short(taker)+". Send them the link.":taker!==ZERO?"Order locked to "+short(taker)+". Send them the link.":"Anyone with the link can fill this order.";
     say(msg+" Keep your tokens in your wallet until it is filled or cancelled.","ok");
   }catch(e){say(friendly(e),"er")}
 };
@@ -564,7 +565,7 @@ function timeLeft(exp){
 const grp=v=>{const [a,b]=v.split(".");return a.replace(/\B(?=(\d{3})+(?!\d))/g,",")+(b?"."+b:"")};
 const refIn=n=>{const v=BigInt(n)>>96n;return v&&v>>160n===0n?ethers.getAddress("0x"+v.toString(16).padStart(40,"0")):""};
 const dealKey=p=>p.i+":"+String(p.o.maker).toLowerCase()+":"+p.o.nonce;
-const dealLink=(p,x)=>location.origin+location.pathname+"#"+btoa(JSON.stringify({c:p.c,i:p.i,o:p.o,s:p.s,...(x?{x}:{})}));
+const dealLink=(p,x)=>location.origin+location.pathname+"#"+btoa(JSON.stringify({c:p.c,i:p.i,o:p.o,s:p.s,...(p.q?{q:p.q}:{}),...(x?{x}:{})}));
 const isTx=h=>/^0x[0-9a-f]{64}$/i.test(String(h||""));
 const within=(pr,ms)=>Promise.race([pr,new Promise((_,j)=>setTimeout(()=>j(new Error("slow")),ms))]);
 // Reads one transaction and returns its details only if this site's contract really recorded THIS order in it.
@@ -660,7 +661,7 @@ setInterval(async()=>{
 let busyFill=false;
 async function openFill(p){
   const seq=++fillSeq,stale=()=>seq!==fillSeq;shown=null;openNow=null;
-  loaded=p;$("fl").style.display="block";$("fb").style.display="block";$("fillbox").innerHTML="";$("fx").style.display="none";
+  loaded=p;$("fl").style.display="block";$("fb").style.display="block";$("fillbox").innerHTML="";$("fx").style.display=$("cx").style.display=$("ctr").style.display="none";
   if(!trusted(p)){$("det").innerHTML=`<div class="er"><b>Stop.</b> This link points to a swap contract this site does not recognise (<code>${esc(p.c)}</code>). It could be a scam. Do not approve or sign anything. Ask the sender for a new link.</div>`;$("fb").style.display="none";return}
   if(chainId!==p.i&&!me&&CHAINS[p.i].view){onChain(p.i);pick=p.i;return} // not connected: show the deal read-only (this loads it again)
   if(chainId!==p.i){
@@ -685,6 +686,7 @@ async function openFill(p){
       ["Fee",mS?pc+"% of the stablecoin ("+esc(fmt(half,m.d))+" "+esc(m.s)+") is taken from what you receive. <b>You receive "+esc(fmt(BigInt(o.makerAmount)-half,m.d))+" "+esc(m.s)+"</b> and pay "+esc(fmt(o.takerAmount,t.d))+" "+esc(t.s)+" (no fee on that token).":pc+"% ("+esc(fmt(half,t.d))+" "+esc(t.s)+") is added on top of your payment. <b>You pay "+esc(fmt(BigInt(o.takerAmount)+half,t.d))+" "+esc(t.s)+" in total</b> and receive the full "+esc(fmt(o.makerAmount,m.d))+" "+esc(m.s)+"."],["Expires",esc(new Date(Number(o.expiry)*1000).toLocaleString())]];
     let w="";for(const [r,s,a] of [[rm,m.s,o.makerToken],[rt,t.s,o.takerToken]])if(r.lv!=="ok")w+=`<div class="${r.lv==="danger"?"er":"wn"}" style="font-size:13px;margin-top:6px">${esc(s)} (${esc(short(a))}): ${esc(r.m)}${r.lv==="danger"?"":` <button type="button" class="g sm impbtn" data-a="${esc(a)}">${isSaved(a)?"Remove import":"Import"}</button>`}</div>`;
     $("det").innerHTML=rows.map(([k,v])=>`<div class="kv"><span>${k}</span><span>${v}</span></div>`).join("")+w;
+    if(p.q&&o.taker!==ZERO){const f=await firstOffer(p);if(stale())return;$("det").innerHTML=compareHtml(p,f,m,t,mS,valid)+$("det").innerHTML}
     fillLogos();
     const past=Math.floor(Date.now()/1000)>Number(o.expiry);
     if(!valid&&!ost[1]&&!ost[2]&&ost[0]>0n){
@@ -712,6 +714,7 @@ async function openFill(p){
     $("fillbox").innerHTML=`<label class="chk"><input type="checkbox" id="ack3"><span>I have checked both token addresses above (on a block explorer if needed) and they are the right tokens.</span></label>`;
     shown=p;$("fb").style.display="block";
     if(o.taker!==ZERO){$("fx").style.display="block";$("fx").onclick=rejectOrder}
+    if(!me||(!sameA(me,o.maker)&&(o.taker===ZERO||sameA(me,o.taker)))){$("cx").style.display="block";$("cx").onclick=()=>openCounter(p,m,t,mS,bps)}
   }catch(e){if(stale())return;$("fb").style.display="none";$("det").innerHTML=`<div class="er">Could not load this order. Check the network.</div>`}
 }
 async function doFill(){
@@ -722,6 +725,7 @@ async function doFill(){
     const n=await connect();same();if(n!==p.i)throw new Error("Switch your wallet to chain "+p.i);
     if(!trusted(p))throw new Error("This link points to a swap contract this site does not recognise. Stop.");
     const o=p.o;if(o.taker!==ZERO&&o.taker.toLowerCase()!==me.toLowerCase())throw new Error("This is a private order for "+o.taker+". Connect that wallet to fill it.");
+    await closeFirst(p);same();
     const sw=swapC(p.c,signer);
     const [valid]=await swapC(p.c).check(o,p.s);if(!valid)throw new Error("Order is expired, cancelled, filled, or the fee is above the maker's limit.");
     const [bpsNow,mS]=await Promise.all([swapC(p.c).currentFee(),swapC(p.c).isStable(o.makerToken)]);
@@ -739,6 +743,103 @@ async function doFill(){
   }catch(e){say(friendly(e),"er")}finally{busyFill=false}
 }
 $("fc").onclick=()=>{$("fl").style.display="none";loaded=null;shown=null;fillSeq++;history.replaceState(null,"",location.pathname+location.search)};
+// ───────── counter-offer ─────────
+// The taker answers a deal with a new order of their own, locked to the first maker. The first offer travels in the link (q).
+let counter=null;
+// Price of one token in the stablecoin, from whole amounts (no rounding surprises), cut to 8 significant digits for display.
+function pairOf(o,mS,m,t){return mS?{T:BigInt(o.takerAmount),S:BigInt(o.makerAmount),tk:t,st:m}:{T:BigInt(o.makerAmount),S:BigInt(o.takerAmount),tk:m,st:t}}
+function priceTxt(x){
+  const v=ethers.formatUnits(x.S*10n**BigInt(18+x.tk.d)/(x.T*10n**BigInt(x.st.d)),18);let n=0,out="";
+  for(const c of v){if(c>="0"&&c<="9"){if(n||c!=="0")n++;if(n>8&&out.includes("."))break}out+=c}
+  return out.includes(".")?out.replace(/\.?0+$/,""):out;
+}
+// Reads the first offer from the link. It is used only if its signature proves the first maker really signed it. Null if it can't be proven.
+async function firstOffer(p){
+  try{
+    const q=p.q,o=q.o;
+    if(p.o.taker===ZERO||!sameA(o.maker,p.o.taker)||!sameA(o.makerToken,p.o.takerToken)||!sameA(o.takerToken,p.o.makerToken))return null;
+    if(!sameA(ethers.verifyTypedData({name:"AtomicSwap",version:"1",chainId:p.i,verifyingContract:p.c},TYPES,o,q.s),o.maker))return null;
+    const st=await swapC(p.c).orderState(o.maker,o.nonce);
+    return{o,state:st[0]>0n?"filled":st[1]||st[2]||Number(o.expiry)*1000<Date.now()?"closed":"open"};
+  }catch{return null}
+}
+function compareHtml(p,f,m,t,mS,valid){
+  const mine=!!me&&sameA(me,p.o.taker);let s="",w="";
+  if(f){
+    const n=pairOf(p.o,mS,m,t),b=pairOf(f.o,!mS,t,m),a0=fmt(b.T,b.tk.d),a1=fmt(n.T,n.tk.d),p0=priceTxt(b),p1=priceTxt(n);
+    const row=(k,x,y,u)=>`<div class="kv"><span>${k}</span><span>${x===y?esc(y)+" "+esc(u)+" (no change)":"<s>"+esc(x)+"</s> <b>"+esc(y)+"</b> "+esc(u)}</span></div>`;
+    s=row("Amount",a0,a1,n.tk.s)+row("Price of 1 "+esc(n.tk.s),p0,p1,n.st.s);
+    if(valid)w=f.state==="open"?(mine?"Your first offer is still open. When you accept this one, you'll be asked to cancel it first, so both can't be filled.":"The first offer is still open. The other side will be asked to cancel it before accepting this one."):f.state==="filled"?(mine?"Your first offer was":"The first offer was")+" already filled. Accepting this one would be a second trade.":"";
+  }else if(valid)w="This is a counter-offer, but the first offer could not be read. "+(mine?"Check My orders: if your first offer is still open, cancel it before you accept.":"");
+  return`<div class="box" style="margin:0 0 12px"><b>Counter-offer from ${esc(short(p.o.maker))}</b>${s}${w?`<div class="wn" style="font-size:13.5px;margin-top:8px">${esc(w)}</div>`:""}</div>`;
+}
+// Before accepting a counter-offer (or answering it with another one), the first offer must not stay open: both could be filled.
+async function closeFirst(p){
+  if(!p.q||!sameA(me,p.o.taker))return;
+  const f=await firstOffer(p),stop=()=>{throw new Error("Stopped. Nothing was changed.")};
+  if(f&&f.state==="closed")return;
+  if(f&&f.state==="open"){
+    if(!await ask("Cancel your first offer?",["Your first offer is still open. If you leave it open, both deals could be filled and you would trade twice.","Cancelling costs a small network fee."],[],[["go","Cancel it and continue"],[null,"Stop","g"]]))stop();
+    await cancelMany([{o:f.o}],p.c);
+    const a=await firstOffer(p);
+    if(!a||a.state!=="closed")throw new Error(a&&a.state==="filled"?"Your first offer was filled before it could be cancelled. Check My orders before you accept another deal.":"Could not confirm that your first offer was cancelled. Check My orders, then try again.");
+    return;
+  }
+  if(!await ask(f?"This would be a second trade":"Check your first offer",[f?"Your first offer was already filled. If you continue, you trade again.":"This page could not read your first offer. If it is still open in My orders, cancel it first, or both deals could be filled."],[],[["go","Continue"],[null,"Stop","g"]]))stop();
+}
+function openCounter(p,m,t,mS,bps){
+  const b=pairOf(p.o,mS,m,t),p0=priceTxt(b),give=!mS,box=$("ctr"); // give: the person answering gives the stablecoin
+  // The person answering takes the other side: if the maker gives the stablecoin, they give the token.
+  const tkAddr=mS?p.o.takerToken:p.o.makerToken,stAddr=mS?p.o.makerToken:p.o.takerToken,T=esc(b.tk.s),S=esc(b.st.s);
+  box.innerHTML=`<div class="box"><b>Your counter-offer</b><div class="h">Change the amount, the price, or both. The price stays the same unless you change it.</div>
+    <label for="ctA">${give?"You get":"You give"} (${T})</label><input id="ctA" inputmode="decimal" autocomplete="off">
+    <label for="ctP">Price of 1 ${T} (${S})</label><input id="ctP" inputmode="decimal" autocomplete="off">
+    <div id="ctR" style="margin-top:12px"></div><div class="er" id="ctE" role="alert" style="font-size:13.5px;min-height:18px;margin-top:6px"></div>
+    <button class="cta" id="ctGo" type="button">Review counter-offer</button><button class="g" id="ctNo" type="button">Back to the deal</button></div>`;
+  const A=$("ctA"),P=$("ctP"),hide=["fillbox","fb","fx","cx"],was=hide.map(i=>$(i).style.display);
+  A.value=fmt(b.T,b.tk.d);P.value=p0;
+  const read=()=>{
+    const a=A.value.trim(),c=P.value.trim(),num=/^\d*\.?\d*$/;
+    if(!num.test(a)||!num.test(c))return{e:"Use digits only and a dot for decimals, for example 1000.5 (no commas or spaces)."};
+    if(!(parseFloat(a)>0))return{e:"Enter the amount of "+b.tk.s+"."};
+    if(!(parseFloat(c)>0))return{e:"Enter the price."};
+    if((a.split(".")[1]||"").length>b.tk.d)return{e:b.tk.s+" allows at most "+b.tk.d+" decimal places."};
+    if((c.split(".")[1]||"").length>18)return{e:"The price has too many decimal places."};
+    const u=ethers.parseUnits(a,b.tk.d);
+    // Same price: use the exact ratio of the first deal, not the shortened price on screen.
+    const same=c===p0,st=same?(b.S*u*2n+b.T)/(b.T*2n):(u*ethers.parseUnits(c,18)*10n**BigInt(b.st.d)*2n/10n**BigInt(18+b.tk.d)+1n)/2n;
+    if(st<=0n)return{e:"This amount is too small."};
+    return{u,st,e:u===b.T&&st===b.S?"This is the same as the deal. Change something, or go back and fill it.":""};
+  };
+  const draw=()=>{
+    $("ctE").textContent="";const x=read();if(!x.st){$("ctR").innerHTML="";return}
+    const h=ceilF(x.st,bps),k=(a,c)=>`<div class="kv"><span>${a}</span><span>${c}</span></div>`,f=v=>esc(fmt(v,b.st.d))+" "+S;
+    $("ctR").innerHTML=k("Total at this price",f(x.st))+k(give?"You pay with "+Number(bps)/100+"% fee":"You receive after "+Number(bps)/100+"% fee","<b>"+f(give?x.st+h:x.st-h)+"</b>")+k("Only this wallet can fill","<code>"+esc(short(p.o.maker))+"</code>");
+  };
+  A.oninput=P.oninput=draw;draw();
+  hide.forEach(i=>$(i).style.display="none");openNow=null;box.style.display="block";box.scrollIntoView({block:"nearest",behavior:"smooth"});
+  $("ctNo").onclick=()=>{box.style.display="none";hide.forEach((i,n)=>$(i).style.display=was[n]);if(loaded===p)openFill(p)};
+  let busy=false;
+  $("ctGo").onclick=async()=>{
+    const x=read();if(x.e){$("ctE").textContent=x.e;return}
+    if(busy)return;busy=true;const still=()=>{if(shown!==p)throw new Error("The order on screen changed. Check it again, then press the button once more.")};
+    try{
+      pick=p.i;const n=await connect();
+      if(n!==p.i)throw new Error("Switch your wallet to "+CHAINS[p.i].n+" to continue.");
+      if(sameA(me,p.o.maker))throw new Error("This is your own deal. Cancel it and create a new one instead.");
+      if(p.o.taker!==ZERO&&!sameA(me,p.o.taker))throw new Error("This is a private order for "+short(p.o.taker)+". Connect that wallet to answer it.");
+      still();await closeFirst(p);still();
+      const o={};for(const f of TYPES.Order)o[f.name]=String(p.o[f.name]);
+      const ref=refIn(o.nonce);
+      document.querySelector('.tabs button[data-tab="create"]').click();$("fc").onclick();
+      setMode(give?"buy":"sell");$("tkTok").value=ethers.getAddress(tkAddr);$("stTok").value=ethers.getAddress(stAddr);
+      $("tkAmt").value=fmt(x.u,b.tk.d);$("stAmt").value=fmt(x.st,b.st.d);
+      setLock(true);$("tk").value=ethers.getAddress(o.maker);$("rf").value=ref&&!sameA(ref,me)?ref:"";refHint(); // the broker of the first deal stays on the new one
+      describe("tkTok","tkInfo","token",true);describe("stTok","stInfo","stable",true);setChip("token");setChip("stable");
+      counter={c:p.c,i:p.i,o,s:p.s};goStep(1);say("");await $("rv").onclick();
+    }catch(e){say(friendly(e),"er")}finally{busy=false}
+  };
+}
 async function rejectOrder(){
   try{
     const p=shown,same=()=>{if(!p||shown!==p)throw new Error("The order on screen changed. Check it again, then press the button once more.")};same();
@@ -788,7 +889,7 @@ async function loadMine(){
       <div class="h" style="margin-top:6px">${o.taker!==ZERO?`<span class="tag">locked to ${esc(short(o.taker))}</span>`:""}Expires ${esc(new Date(Number(o.expiry)*1000).toLocaleString())}</div>
       <div class="row" style="margin-top:8px"><button class="g sm" data-a="link">Copy link</button>${open?`<button class="g sm" data-a="cancel">Cancel order</button>`:s.k==="Filled"?`<button class="g sm" data-a="rc">Receipt</button><button class="g sm" data-a="rm">Remove</button>`:`<button class="g sm" data-a="rm">Remove</button>`}${s.k!=="Filled"?`<button class="g sm" data-a="revoke">Revoke approval</button>`:""}</div>${s.c==="wn"&&open?`<div class="h">Check your token balance and approval, or whether the platform fee went above your limit.</div>`:""}`;
       const rv=d.querySelector('[data-a="revoke"]');if(rv)rv.onclick=()=>revokeApproval(p);
-      d.querySelector('[data-a="link"]').onclick=()=>{navigator.clipboard.writeText(location.href.split("#")[0]+"#"+btoa(JSON.stringify({c:p.c,i:p.i,o:p.o,s:p.s})));say("Link copied","ok")};
+      d.querySelector('[data-a="link"]').onclick=()=>{navigator.clipboard.writeText(location.href.split("#")[0]+"#"+btoa(JSON.stringify({c:p.c,i:p.i,o:p.o,s:p.s,...(p.q?{q:p.q}:{})})));say("Link copied","ok")};
       const rc=d.querySelector('[data-a="rc"]');if(rc)rc.onclick=()=>{openFill({c:p.c,i:p.i,o:p.o,s:p.s});$("fl").scrollIntoView({behavior:"smooth",block:"start"})};
       const b=d.querySelector('[data-a="cancel"]');if(b)b.onclick=()=>cancelOrder(p);
       const r=d.querySelector('[data-a="rm"]');if(r)r.onclick=()=>{LS.set("orders",LS.get("orders",[]).filter(x=>!(x.o.nonce===o.nonce&&x.o.maker===o.maker)));loadMine()};
