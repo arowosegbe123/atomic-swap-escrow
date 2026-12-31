@@ -546,8 +546,8 @@ $("mkb").onclick=async()=>{
     const fo=counter&&counter.c===ca&&counter.i===chainId&&sameA(taker,counter.o.maker)&&sameA(makerToken,counter.o.takerToken)&&sameA(takerToken,counter.o.makerToken)?{o:counter.o,s:counter.s}:null;
     const p={c:ca,i:chainId,o,s:sig,...(fo?{q:fo}:{})};counter=null;
     const link=location.origin+location.pathname+"#"+btoa(JSON.stringify(p));
-    $("lnk").value=link;$("out").style.display="block";setShare(link);goStep(3);
-    const mine=LS.get("orders",[]);mine.unshift({...p,vis:taker!==ZERO?"locked":"link",at:Date.now()});LS.set("orders",mine.slice(0,200));
+    $("lnk").value=link;$("out").style.display="block";setShare(link);showCreated(p);goStep(3);
+    const mine=LS.get("orders",[]);mine.unshift({...p,vis:taker!==ZERO?"locked":"link",at:Date.now(),w:1});LS.set("orders",mine.slice(0,200));
     const msg=fo?"Counter-offer ready for "+short(taker)+". Send them the link.":taker!==ZERO?"Order locked to "+short(taker)+". Send them the link.":"Anyone with the link can fill this order.";
     say(msg+" Keep your tokens in your wallet until it is filled or cancelled.","ok");
   }catch(e){say(friendly(e),"er")}
@@ -655,14 +655,16 @@ const copyText=async(t,m)=>{try{await navigator.clipboard.writeText(t);say(m,"ok
 // Every load gets a number. A slower, older load must never draw over a newer one, and the button only acts on
 // the order that is actually on screen (`shown`), never on one that is still loading.
 let fillSeq=0,shown=null,openNow=null;
-// While an open deal is on screen, look again every 20 seconds so "Open" does not stay up after it is filled or cancelled.
-setInterval(async()=>{
-  const p=openNow;if(!p||p!==shown||busyFill||document.hidden||chainId!==p.i)return;
-  try{const [st,ck]=await Promise.all([swapC(p.c).orderState(p.o.maker,p.o.nonce),swapC(p.c).check(p.o,p.s)]);if(p===openNow&&p===shown&&!busyFill&&(st[0]>0n||st[1]||st[2]||!ck[0]))openFill(p)}catch{}
-},20000);
+// While an open deal is on screen, look again so "Open" does not stay up after it is filled or cancelled.
+// `waiting`: the maker can't pay right now. Look again too, so the deal opens by itself once they can.
+let waiting=false;
+async function watchDeal(){
+  const p=openNow;if(!p||p!==shown||busyFill||chainId!==p.i)return;
+  try{const [st,ck]=await Promise.all([swapC(p.c).orderState(p.o.maker,p.o.nonce),swapC(p.c).check(p.o,p.s)]);if(p===openNow&&p===shown&&!busyFill&&(st[0]>0n||st[1]||st[2]||(waiting?ck[0]||Number(p.o.expiry)*1000<Date.now():!ck[0])))openFill(p)}catch{}
+}
 let busyFill=false;
 async function openFill(p){
-  const seq=++fillSeq,stale=()=>seq!==fillSeq;shown=null;openNow=null;
+  const seq=++fillSeq,stale=()=>seq!==fillSeq;shown=null;openNow=null;waiting=false;
   loaded=p;$("fl").style.display="block";$("fb").style.display="block";$("fillbox").innerHTML="";$("fx").style.display=$("cx").style.display=$("ctr").style.display="none";
   if(!trusted(p)){$("det").innerHTML=`<div class="er"><b>Stop.</b> This link points to a swap contract this site does not recognise (<code>${esc(p.c)}</code>). It could be a scam. Do not approve or sign anything. Ask the sender for a new link.</div>`;$("fb").style.display="none";return}
   if(chainId!==p.i&&!me&&CHAINS[p.i].view){onChain(p.i);pick=p.i;return} // not connected: show the deal read-only (this loads it again)
@@ -709,7 +711,7 @@ async function openFill(p){
       else if(past)top("wn","Expired","Nobody filled it in time. No tokens moved.");
       else if(isPaused)top("wn","Paused","New swaps are paused on this network right now.");
       else if(BigInt(bps)>BigInt(o.maxFeeBps))top("wn","Can't be filled","The platform fee is now above the maker's signed limit.");
-      else top("wn","Can't be filled right now","The maker may no longer hold enough "+m.s+", or may have removed the approval.");
+      else{top("wn","Can't be filled right now","The maker may no longer hold enough "+m.s+", or may have removed the approval.");shown=openNow=p;waiting=true}
       $("fb").style.display="none";return}
     top("open","Open","Waiting for "+(o.taker===ZERO?"someone":short(o.taker))+" to fill it. Expires in "+timeLeft(o.expiry)+".");
     openNow=p;
@@ -872,12 +874,68 @@ function statusOf(o,st){
   return{k:"Open",c:""};
 }
 let mineSeq=0; // a slower, older load must never add its orders to a newer list
+// ───────── orders made in this browser: watch them, so the maker sees a fill without looking for it ─────────
+// w on a saved order: 1 = still open when last seen, 0 = finished (never asked about again), missing = saved before this feature.
+const orderKey=o=>String(o.maker).toLowerCase()+":"+o.nonce,mineK=new Map();
+let created=null,watchBusy=false,news=[];
+function showCreated(p){
+  created=p;$("s3i").style.display="";$("s3h").textContent="Order created";
+  $("s3p").textContent="Send this link to the other side. Keep your tokens in your wallet until it is filled or cancelled.";
+  $("s3w").textContent="Waiting for the other side…";$("s3w").style.color="";$("s3rc").style.display="none";
+}
+$("s3rc").onclick=()=>{if(created){openFill(created);$("fl").scrollIntoView({behavior:"smooth",block:"start"})}};
+function createdDone(k,text){
+  const ok=k==="Filled";$("out").style.display="none";$("s3i").style.display=ok?"":"none";
+  $("s3h").textContent=ok?"Order filled":k==="Expired"?"Order expired":k==="Cancelled"?"Order cancelled":"Order rejected";
+  $("s3p").textContent=ok?text:k==="Expired"?"Nobody filled it in time. No tokens moved.":k==="Cancelled"?"Nobody can fill it any more. No tokens moved.":"The other side rejected this order. No tokens moved.";
+  $("s3w").textContent="";if(ok)$("s3rc").style.display="";
+  if($("st").className==="ok")say(""); // "Send them the link…" is out of date now
+}
+async function watchOrders(){
+  const id=chainId;
+  const list=LS.get("orders",[]).filter(p=>p&&p.o&&p.i===id&&p.w!==0&&trusted(p)).slice(0,20);
+  if(!list.length)return;
+  const onMine=tab==="mine",state=new Map();let redraw=false;
+  const got=await Promise.all(list.map(async p=>{
+    try{const [st,ck]=await Promise.all([swapC(p.c).orderState(p.o.maker,p.o.nonce),onMine?swapC(p.c).check(p.o,p.s):null]);const k=statusOf(p.o,{filledAmount:st[0],cancelled:st[1],rejected:st[2]}).k;return{p,k,shownK:k==="Open"&&ck&&!ck[0]?"Open, can't be filled now":k}}catch{return null}
+  }));
+  if(chainId!==id)return;
+  for(const g of got){
+    if(!g)continue;
+    const {p,k,shownK}=g,key=orderKey(p.o);
+    if(onMine&&mineK.has(key)&&mineK.get(key)!==shownK)redraw=true;
+    if(k==="Open"){if(p.w!==1)state.set(key,1);continue}
+    state.set(key,0);
+    let text="";
+    if(k==="Filled")try{const [m,t]=await Promise.all([tok(p.o.makerToken),tok(p.o.takerToken)]);text=fmt(p.o.makerAmount,m.d)+" "+m.s+" for "+fmt(p.o.takerAmount,t.d)+" "+t.s+"."}catch{}
+    if(chainId!==id)return;
+    const here=created&&orderKey(created.o)===key;
+    if(here)createdDone(k,text?"You traded "+text:"The trade went through.");
+    // Only tell people about orders that were open when we last looked, and only if they are not already looking at the result.
+    if(p.w===1&&!(here&&step===3&&tab==="create")){
+      if(k==="Filled")news.push(["Your order was filled"+(text?": "+text:"."),"ok"]);
+      else if(k.startsWith("Rejected"))news.push(["The other side rejected your order. No tokens moved.","wn"]);
+    }
+  }
+  if(state.size)LS.set("orders",LS.get("orders",[]).map(x=>x&&x.o&&state.has(orderKey(x.o))?{...x,w:state.get(orderKey(x.o))}:x));
+  if(redraw&&tab==="mine")loadMine();
+}
+// One timer for everything that can change while someone waits. It only reads, and it rests while the page is hidden.
+async function tick(){
+  if(document.hidden||watchBusy||!chainId)return;
+  watchBusy=true;
+  try{await Promise.race([Promise.all([watchDeal(),watchOrders()]),new Promise(r=>setTimeout(r,20000))])}catch{}finally{watchBusy=false}
+  // Never talk over a step in progress ("Confirm in your wallet…"): those messages have no colour class.
+  const st=$("st");if(news.length&&!busyFill&&!(st.textContent&&!st.className)){const [m,c]=news.shift();say(m,c)}
+}
+setInterval(tick,12000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)setTimeout(tick,300)});
 async function loadMine(){
   const seq=++mineSeq;
   const el=$("mine"),all=LS.get("orders",[]),mine=all.filter(p=>p.i===chainId);
   if(!chainId){el.innerHTML=`<div class="h">Connect your wallet first.</div>`;return}
   if(!mine.length){el.innerHTML=`<div class="h">No orders on this network yet.${all.length?" ("+all.length+" on other networks)":""}</div>`;return}
-  el.innerHTML="";
+  el.style.minHeight=el.offsetHeight+"px";el.innerHTML="";mineK.clear();
   for(const p of mine){
     if(seq!==mineSeq)return;
     const o=p.o,d=document.createElement("div");d.className="ob";el.appendChild(d);
@@ -886,6 +944,8 @@ async function loadMine(){
       const sw=swapC(p.c),[m,t,st,ck]=await Promise.all([tok(o.makerToken),tok(o.takerToken),sw.orderState(o.maker,o.nonce),sw.check(o,p.s)]);
       let s=statusOf(o,{filledAmount:st[0],cancelled:st[1],rejected:st[2]});
       if(s.k==="Open"&&!ck[0])s={k:"Open, can't be filled now",c:"wn"};
+      if(seq!==mineSeq)return;
+      mineK.set(orderKey(o),s.k);
       const open=s.k.startsWith("Open");
       d.innerHTML=`<div class="t"><div>Give <b>${esc(fmt(o.makerAmount,m.d))} ${esc(m.s)}</b> for <b>${esc(fmt(o.takerAmount,t.d))} ${esc(t.s)}</b></div><b class="${s.c}">${esc(s.k)}</b></div>
       <div class="h" style="margin-top:6px">${o.taker!==ZERO?`<span class="tag">locked to ${esc(short(o.taker))}</span>`:""}Expires ${esc(new Date(Number(o.expiry)*1000).toLocaleString())}</div>
@@ -897,6 +957,7 @@ async function loadMine(){
       const r=d.querySelector('[data-a="rm"]');if(r)r.onclick=()=>{LS.set("orders",LS.get("orders",[]).filter(x=>!(x.o.nonce===o.nonce&&x.o.maker===o.maker)));loadMine()};
     }catch{d.innerHTML=`<div class="h">Could not read this order's status.</div>`}
   }
+  el.style.minHeight="";
 }
 async function cancelOrder(p){
   try{
@@ -970,7 +1031,7 @@ $("rv").onclick=async()=>{
   }catch(e){say(friendly(e),"er")}
 };
 $("bk1").onclick=()=>goStep(1);
-$("again").onclick=()=>{$("tkAmt").value="";$("stAmt").value="";$("out").style.display="none";lastNotice=null;$("nt").style.display="none";$("pr").textContent="";goStep(1);notice()};
+$("again").onclick=()=>{$("tkAmt").value="";$("stAmt").value="";$("out").style.display="none";created=null;lastNotice=null;$("nt").style.display="none";$("pr").textContent="";goStep(1);notice()};
 $("toMine").onclick=()=>document.querySelector('.tabs button[data-tab="mine"]').click();
 // The fee notice is mandatory: the tick-box stays locked until the full notice has been opened ("read more").
 $("nt").addEventListener("click",e=>{
