@@ -148,6 +148,79 @@ async function cancelMany(list,spender){
   say("Confirm the cancel in your wallet…");
   const tx=await swapC(spender,signer).cancel(list.map(p=>p.o.nonce));say("Cancelling… "+tx.hash);await tx.wait();
 }
+// ───────── token safety check (GoPlus) ─────────
+// Asked live, by token address only, when someone is about to RECEIVE a token this site has not verified. No API key.
+// It informs and never blocks: no answer means "could not be checked", a missing field means "Not known", and nothing is ever called safe.
+const GP_NET=[1,56,137,4663,42161,8453,10],GP_URL="https://api.gopluslabs.io/api/v1/token_security/",gpSeen=new Map(),gpBusy=new Map();
+const isVerified=a=>{const c=CHAINS[chainId];return !!c&&Object.values(c.t).some(v=>sameA(v,a))};
+function gpCheck(a){
+  const id=chainId,al=String(a).toLowerCase(),k=id+":"+al;
+  if(!GP_NET.includes(id)||!/^0x[0-9a-f]{40}$/.test(al))return Promise.resolve(null);
+  const old=gpSeen.get(k);if(old&&Date.now()-old.at<600000)return Promise.resolve(old.r);
+  if(!gpBusy.has(k))gpBusy.set(k,(async()=>{
+    const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),7000);
+    try{
+      const res=await fetch(GP_URL+id+"?contract_addresses="+al,{signal:ac.signal,referrerPolicy:"no-referrer",credentials:"omit"});
+      const j=res.ok?await res.json():null,x=j&&j.code===1&&j.result&&typeof j.result==="object"?j.result[al]:null;
+      if(!x||typeof x!=="object"||!Object.keys(x).length)return null; // unknown token or no answer: not remembered, so it is asked again next time
+      const r=gpRead(x);gpSeen.set(k,{at:Date.now(),r});return r;
+    }catch{return null}finally{clearTimeout(tm);gpBusy.delete(k)}
+  })());
+  return gpBusy.get(k);
+}
+// Turns the answer into rows [label, value, level] with level "" | "wn" | "er". Only fixed words and numbers come out of here, never text from the service.
+function gpRead(x){
+  const b=f=>x[f]==="1"||x[f]===1?true:x[f]==="0"||x[f]===0?false:null,num=v=>v===""||v==null||!isFinite(Number(v))?null:Number(v);
+  const rows=[],add=(k,v,l="")=>rows.push([k,v,l]),pct=v=>{const p=v*100;return(p>=10?Math.round(p):Math.round(p*10)/10)+"%"};
+  const trap=b("is_honeypot")===true||b("cannot_sell_all")===true,traded=b("is_in_dex")===true;
+  add("Can be sold",trap?"Probably not":traded&&b("is_honeypot")===false?"Yes, when tested":"Not known",trap?"er":traded&&b("is_honeypot")===false?"":"wn");
+  const taxes=["buy_tax","sell_tax","transfer_tax"].map(f=>num(x[f])).filter(v=>v!==null),tax=taxes.length?Math.max(...taxes):null;
+  add("Highest tax when moved or sold",tax===null?"Not known":tax===0?"None":pct(tax),tax===null?"wn":tax>=.5?"er":tax>=.05?"wn":"");
+  const fz=[b("is_blacklisted"),b("transfer_pausable")],frozen=fz.includes(true)?true:fz.every(v=>v===false)?false:null;
+  add("Owner can freeze wallets or transfers",frozen===null?"Not known":frozen?"Yes":"No",frozen===false?"":"wn");
+  const mint=b("is_mintable");add("More tokens can be created",mint===null?"Not known":mint?"Yes":"No",mint===false?"":"wn");
+  const open=b("is_open_source");add("Code is public",open===null?"Not known":open?"Yes":"No",open?"":"wn");
+  if(b("owner_change_balance")===true)add("Owner can change balances","Yes","er");
+  if(b("is_airdrop_scam")===true)add("Reported as an airdrop scam","Yes","er");
+  if(x.fake_token&&Number(x.fake_token.value)===1)add("Reported as a fake copy","Yes","er");
+  if(b("slippage_modifiable")===true)add("Owner can change the tax","Yes","wn");
+  if(b("hidden_owner")===true)add("Hidden owner","Yes","wn");
+  if(b("can_take_back_ownership")===true)add("Ownership can be taken back","Yes","wn");
+  if(b("is_proxy")===true)add("Code can be changed later","Yes","wn");
+  if(b("selfdestruct")===true)add("Contract can be deleted","Yes","wn");
+  if(b("honeypot_with_same_creator")===true)add("Creator made a trap token before","Yes","wn");
+  const hc=num(x.holder_count);if(hc!==null)add("Holders",Math.round(hc).toLocaleString(),hc<50?"wn":"");
+  // Biggest ordinary wallet. Contracts (pools, locks) and burn addresses are left out.
+  const big=(Array.isArray(x.holders)?x.holders:[]).filter(o=>o&&Number(o.is_contract)!==1&&Number(o.is_locked)!==1&&!/^0x0{30,}/i.test(String(o.address))).map(o=>num(o.percent)).filter(v=>v!==null);
+  if(big.length){const t=Math.min(1,Math.max(...big));add("Largest wallet",pct(t)+" of supply",t>=.2?"wn":"")}
+  return{rows,lv:rows.some(q=>q[2]==="er")?"er":rows.some(q=>q[2]==="wn")?"wn":"ok",trap,traded};
+}
+// Draws the check in `host`. gate(host) is asked before anyone signs: with a danger sign, the box must be ticked first.
+function gpShow(host,addr,sym){
+  const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e},key=chainId+":"+String(addr).toLowerCase();
+  if(host._k===key&&host.childNodes.length)return;
+  host._k=key;host.textContent="";
+  const box=el("div","box"),hd=el("div","","");box.style.margin="14px 0 4px";box.append(el("b","","Token safety check: "+sym),hd);hd.setAttribute("role","status");
+  hd.className="h";hd.textContent="Checking…";host.append(box);
+  host._p=gpCheck(addr).then(g=>{
+    if(host._k!==key)return null;
+    hd.style.cssText="margin:8px 0 4px;font-size:14px";
+    if(!g){hd.className="wn";hd.textContent="This token could not be checked right now. Check it yourself before you swap.";host._k=key+"?";return null}
+    hd.className=g.lv==="er"?"er":g.lv==="wn"?"wn":"h";
+    hd.textContent=g.lv==="er"?(g.trap?"Danger: this may be a token you can buy but not sell.":"Danger: read the red lines below before you swap."):!g.traded?"Be careful: no market was found for this token, so selling could not be tested.":g.lv==="wn"?"Be careful: look at the highlighted lines below.":"No warning signs were found. That is not proof that the token is good.";
+    for(const [k,v,l] of g.rows){const d=el("div","kv");const q=el("span","",k);q.style.whiteSpace="normal";const z=el("span",l,v);z.style.cssText="white-space:nowrap;flex:none";d.append(q,z);box.append(d)}
+    const by=el("div");by.style.cssText="margin-top:12px;font-weight:700;font-size:15px;line-height:1.45;color:var(--tx)";const a=el("a","","GoPlus");a.href="https://gopluslabs.io";a.target="_blank";a.rel="noopener noreferrer";by.append("Checked by ",a,". It can be wrong and it doesn't prove a token is safe.");box.append(by);
+    if(g.lv==="er"){const c=el("label","chk"),i=el("input");i.type="checkbox";c.append(i,el("span","","I have read the danger signs. I understand I could lose the value of this token."));host.append(c)}
+    return g;
+  });
+}
+function gpHide(host){host._k="";host._p=null;host.textContent=""}
+async function gpGate(host){
+  if(!host._p)return;
+  const g=await host._p;if(!g||g.lv!=="er")return;
+  const i=host.querySelector('input[type="checkbox"]');
+  if(i&&!i.checked){host.scrollIntoView({block:"center",behavior:"smooth"});throw new Error("The token safety check found danger signs. Read them, then tick the box under them to continue.")}
+}
 const sameA=(x,y)=>String(x).toLowerCase()===String(y).toLowerCase();
 // Small pop-up with real button names. Resolves to the pressed button's value, or null if closed.
 function ask(title,text,cards,buttons){
@@ -518,6 +591,7 @@ async function notice(){
     await Promise.all([ensureLists(),cmcCheck(T)]);if(seq!==ntSeq)return;const r=risk(T,tt.s);
     $("risk").style.display="block";$("risktxt").textContent=r.lv==="danger"?"I understand this token may be a FAKE copy of a known token, and I have checked its address myself.":r.lv==="warn"||r.lv==="listed"?"I have checked this token's address myself and it is the exact token I mean. This site has not verified it.":"I have checked the token and stablecoin addresses above and they are the right ones.";
     if(r.lv!=="ok")more+=`<div class="${r.lv==="danger"?"er":"wn"}" style="margin-top:10px;font-size:13.5px">${esc(r.m)}</div>`;
+    if(!sell&&!isVerified(T)&&!okT)gpShow($("gp2"),T,tt.s);else gpHide($("gp2"));
     lastNotice={bps:capBps,fee,sell,tA,sA,tt,st,T,S,r,minRecv};
     box.innerHTML=`<p style="margin:0">${sum} <a href="#" id="ntRm">…read more</a></p><div id="ntMore" hidden style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)">${more}</div>`;box.style.display="block";
   }catch(e){if(seq!==ntSeq)return;box.style.display="block";box.textContent="Could not load fee details. Check the contract address and that your wallet is on the right network."}
@@ -531,6 +605,7 @@ $("mkb").onclick=async()=>{
       const e=lastNotice&&lastNotice.err;await notice();
       throw new Error(e||"Open “read more” in the fee notice, tick the box(es), then press the button again.");
     }
+    await gpGate($("gp2"));
     const L=lastNotice,ca=caddr();
     const sell=L.sell,makerToken=sell?L.T:L.S,takerToken=sell?L.S:L.T,makerAmount=sell?L.tA:L.sA,takerAmount=sell?L.sA:L.tA;
     let taker=ZERO;
@@ -665,7 +740,7 @@ async function watchDeal(){
 let busyFill=false;
 async function openFill(p){
   const seq=++fillSeq,stale=()=>seq!==fillSeq;shown=null;openNow=null;waiting=false;
-  loaded=p;$("fl").style.display="block";$("fb").style.display="block";$("fillbox").innerHTML="";$("fx").style.display=$("cx").style.display=$("ctr").style.display="none";
+  loaded=p;$("fl").style.display="block";$("fb").style.display="block";gpHide($("gp"));$("fillbox").innerHTML="";$("fx").style.display=$("cx").style.display=$("ctr").style.display="none";
   if(!trusted(p)){$("det").innerHTML=`<div class="er"><b>Stop.</b> This link points to a swap contract this site does not recognise (<code>${esc(p.c)}</code>). It could be a scam. Do not approve or sign anything. Ask the sender for a new link.</div>`;$("fb").style.display="none";return}
   if(chainId!==p.i&&!me&&CHAINS[p.i].view){onChain(p.i);pick=p.i;return} // not connected: show the deal read-only (this loads it again)
   if(chainId!==p.i){
@@ -711,10 +786,11 @@ async function openFill(p){
       else if(past)top("wn","Expired","Nobody filled it in time. No tokens moved.");
       else if(isPaused)top("wn","Paused","New swaps are paused on this network right now.");
       else if(BigInt(bps)>BigInt(o.maxFeeBps))top("wn","Can't be filled","The platform fee is now above the maker's signed limit.");
-      else{top("wn","Can't be filled right now","The maker may no longer hold enough "+m.s+", or may have removed the approval.");shown=openNow=p;waiting=true}
+      else{top("wn","Can't be filled right now","The maker may no longer hold enough "+m.s+", or may have removed the approval.");shown=openNow=p;waiting=true;if(!isVerified(o.makerToken)&&!mS)gpShow($("gp"),o.makerToken,m.s)}
       $("fb").style.display="none";return}
     top("open","Open","Waiting for "+(o.taker===ZERO?"someone":short(o.taker))+" to fill it. Expires in "+timeLeft(o.expiry)+".");
     openNow=p;
+    if(!isVerified(o.makerToken)&&!mS)gpShow($("gp"),o.makerToken,m.s);
     $("fillbox").innerHTML=`<label class="chk"><input type="checkbox" id="ack3"><span>I have checked both token addresses above (on a block explorer if needed) and they are the right tokens.</span></label>`;
     shown=p;$("fb").style.display="block";
     if(o.taker!==ZERO){$("fx").style.display="block";$("fx").onclick=rejectOrder}
@@ -726,6 +802,7 @@ async function doFill(){
   try{
     const p=shown,same=()=>{if(!p||shown!==p)throw new Error("The order on screen changed. Check it again, then press the button once more.")};same();
     if(!$("ack3")||!$("ack3").checked)throw new Error("Check both token addresses above, then tick the box to confirm.");
+    await gpGate($("gp"));same();
     const n=await connect();same();if(n!==p.i)throw new Error("Switch your wallet to chain "+p.i);
     if(!trusted(p))throw new Error("This link points to a swap contract this site does not recognise. Stop.");
     const o=p.o;if(o.taker!==ZERO&&o.taker.toLowerCase()!==me.toLowerCase())throw new Error("This is a private order for "+o.taker+". Connect that wallet to fill it.");
@@ -800,7 +877,7 @@ function openCounter(p,m,t,mS,bps){
     <label for="ctP">Price of 1 ${T} (${S})</label><input id="ctP" inputmode="decimal" autocomplete="off">
     <div id="ctR" style="margin-top:12px"></div><div class="er" id="ctE" role="alert" style="font-size:13.5px;min-height:18px;margin-top:6px"></div>
     <button class="cta" id="ctGo" type="button">Review counter-offer</button><button class="g" id="ctNo" type="button">Back to the deal</button></div>`;
-  const A=$("ctA"),P=$("ctP"),hide=["fillbox","fb","fx","cx"],was=hide.map(i=>$(i).style.display);
+  const A=$("ctA"),P=$("ctP"),hide=["gp","fillbox","fb","fx","cx"],was=hide.map(i=>$(i).style.display);
   A.value=fmt(b.T,b.tk.d);P.value=p0;
   const read=()=>{
     const a=A.value.trim(),c=P.value.trim(),num=/^\d*\.?\d*$/;

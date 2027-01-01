@@ -214,7 +214,7 @@ body.nofb .fbgo{display:none}
 <div class="ph"><h1 id="ttl">Create order</h1>
 <p class="s">A non-custodial swap. Your tokens stay in your wallet until the swap, then both sides move in a single transaction. Nobody holds your funds.</p></div>
 
-<div class="card" id="fl" style="display:none"><h2>Swap offer</h2><div id="det"></div><div id="impF"></div><div id="fillbox"></div><div id="ctr" style="display:none"></div>
+<div class="card" id="fl" style="display:none"><h2>Swap offer</h2><div id="det"></div><div id="impF"></div><div id="gp"></div><div id="fillbox"></div><div id="ctr" style="display:none"></div>
   <button id="fb" class="cta">Approve &amp; swap</button><button class="g" id="cx" type="button" style="display:none">Counter offer (amount or price)</button><button class="g" id="fx" style="display:none">Reject this order</button><button class="g" id="fc">Close</button></div>
 
 <div class="tabs"><button class="on" data-tab="create">Create order</button><button data-tab="mine">My orders</button></div>
@@ -287,6 +287,7 @@ body.nofb .fbgo{display:none}
   <div class="card"><h2>Review your order</h2><div id="recap"></div></div>
   <div class="card"><h2>Fee notice <span class="badge wn">Mandatory</span></h2>
     <div class="box" id="nt" style="display:none"></div>
+    <div id="gp2"></div>
     <label class="chk"><input type="checkbox" id="ack" disabled><span>I have read the fee notice and agree to pay this fee. <small id="ackHint" style="color:var(--mut)">Open “read more” above to enable this box.</small></span></label>
     <div id="risk" style="display:none"><label class="chk"><input type="checkbox" id="ack2"><span id="risktxt">I have verified this token's address myself.</span></label></div>
     <button class="cta" id="mkb" type="button">Approve &amp; sign order</button>
